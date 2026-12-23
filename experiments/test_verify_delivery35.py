@@ -1,6 +1,7 @@
 """Negative controls for the stage 15 measurement, without Docker."""
 import unittest
 from unittest.mock import Mock, patch
+from psycopg.errors import QueryCanceled
 
 import verify_delivery35 as verify
 from verify_delivery35 import compare, remaining
@@ -45,6 +46,32 @@ class OracleTests(unittest.TestCase):
             with self.assertRaisesRegex(TimeoutError, "indeterminate"):
                 verify.recover(stand, "after_commit", [], ("a", "after_commit", 3), start=79)
         stand.deliver.assert_not_called()
+
+    def test_locked_query_cannot_confirm_recovery(self):
+        pg = Mock()
+        pg.connect.side_effect = QueryCanceled("statement timeout")
+        with self.assertRaisesRegex(TimeoutError, "indeterminate"), verify.sql(pg, 99):
+            self.fail("unexpected database access")
+
+    def test_redis_sites_and_revision_cover_actual_calls_and_mcp_client(self):
+        sources = verify.sources()
+        self.assertIn("catalog30.py", list(sources))
+        lines = sources["verify_delivery35.py"].decode().splitlines()
+        stand = verify.Stand(Mock(), Mock(), Mock(), Mock())
+        stand.publish(("a", "race", 1))
+        observed = stand.spans[0]
+        self.assertEqual(verify.redis_sites([observed], lines), {"xadd": 1})
+        with self.assertRaisesRegex(AssertionError, "Redis site"):
+            verify.redis_sites([observed], ["pass"] * len(lines))
+
+    def test_lost_request_is_never_transmitted(self):
+        stream = Mock()
+        connection = stream.connection_pool.get_connection.return_value
+        checkpoint = Mock()
+        verify.faulty_ack(stream, ("XACK", "q", "g", "id"), "lose_request", checkpoint)
+        connection.pack_command.assert_called_once_with("XACK", "q", "g", "id")
+        connection.send_packed_command.assert_not_called()
+        checkpoint.assert_called_once_with("dropped")
 
 
 if __name__ == "__main__":

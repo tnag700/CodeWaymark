@@ -1,8 +1,10 @@
 """Replay only local source and OTLP through the actual stdio server."""
+from contextlib import closing
 import hashlib
 import json
 import os
 from pathlib import Path
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -32,7 +34,8 @@ class DeliveryTrace(unittest.TestCase):
         self.assertNotEqual(receive["spanId"], send["spanId"])
         self.assertEqual(receive["links"], [dict(traceId=send["traceId"], spanId=send["spanId"])])
         self.assertNotIn("parentSpanId", receive)
-        for item, number in ((send, line), (receive, line + 1)):
+        override = span(send["traceId"], send["spanId"], line=line)
+        for item, number in ((send, line), (receive, line + 1), (override, line)):
             attrs = {a["key"]: a["value"] for a in item["attributes"]}
             self.assertEqual(attrs["code.file.path"], dict(stringValue=SOURCE.name))
             self.assertEqual(int(attrs["code.line.number"]["intValue"]), number)
@@ -91,6 +94,46 @@ class DeliveryTrace(unittest.TestCase):
             with self.assertRaises(FileExistsError):
                 replay(BINARY, [span()], SOURCES, project=root)
             self.assertEqual(existing.read_bytes(), b"keep")
+
+
+class ClientLifetime(unittest.TestCase):
+    def run_child(self, reply, timeout, *, request=False):
+        # A real pipe reader that never exits on EOF, including after a broken handshake.
+        script = ("import sys,time; print('ready', flush=True); sys.stdin.readline(); "
+                  f"print({reply!r}, flush=True); time.sleep(8)")
+        spawn = subprocess.Popen
+
+        def launch(_, **options):
+            self.child = spawn([sys.executable, "-I", "-B", "-c", script], **options)
+            # Start the short protocol deadline only once the interpreter is running.
+            self.assertEqual(self.child.stdout.readline(), "ready\n")
+            return self.child
+
+        self.started = False
+        with patch.object(subprocess, "Popen", launch):
+            with closing(Client(sys.executable, SOURCE.parent, timeout=timeout)) as client:
+                self.started = True
+                if request:
+                    client.send("tools/call", {})
+
+    def assert_reaped(self):
+        self.assertIsNotNone(self.child.poll())
+        self.assertTrue(self.child.stdin.closed)
+        self.assertTrue(self.child.stdout.closed)
+
+    def test_bad_init_reaps_live_process(self):
+        with self.assertRaises(json.JSONDecodeError):
+            self.run_child("bad json", 5)
+        self.assert_reaped()
+
+    def test_deadline_covers_init_call_and_close(self):
+        for phase in ("init", "call", "close"):
+            reply = json.dumps(dict(id=0 if phase == "init" else 1, result={}))
+            with self.subTest(phase=phase):
+                with self.assertRaises(TimeoutError):
+                    self.run_child(reply, 0.7, request=phase == "call")
+                self.assertEqual(self.started, phase != "init")
+                self.assert_reaped()
 
 
 if __name__ == "__main__":

@@ -12,6 +12,16 @@ def _docker(*args, env=None, timeout=20):
                           text=True, encoding="utf-8", timeout=timeout).stdout.strip()
 
 
+def _statement_ms(deadline):
+    limit = 15_000
+    if deadline is None:
+        return limit
+    ms = int(1000 * (deadline - time.monotonic()))
+    if ms <= 0:  # PostgreSQL treats zero as no timeout.
+        raise TimeoutError("indeterminate delivery at Postgres deadline")
+    return min(ms, limit)
+
+
 class Postgres:
     def __init__(self, image):
         if not re.fullmatch("sha256:[0-9a-f]{64}", image):
@@ -53,17 +63,28 @@ class Postgres:
             _docker("rm", "--force", "--volumes", cid)
         self.container = None
 
-    def connect(self, database="postgres"):
+    def connect(self, database="postgres", *, deadline=None):
         if self.port is None:
             raise RuntimeError("Postgres is not running")
-        return self._connect(database, self.port)
+        limit = _statement_ms(deadline)
+        conn = self._connect(database, self.port, limit)
+        try:
+            remaining = _statement_ms(deadline)
+            if remaining < limit:
+                conn.execute(f"SET statement_timeout = {remaining}")
+                _statement_ms(deadline)  # Reject a connection whose setup finished too late.
+            return conn
+        except BaseException:
+            conn.close()
+            raise
 
-    def _connect(self, database, port, **options):
+    def _connect(self, database, port, statement_ms):
         import psycopg
 
         return psycopg.connect(host="127.0.0.1", hostaddr="127.0.0.1", port=port,
                                dbname=database, user="postgres", password=self._password,
-                               autocommit=True, connect_timeout=2, **options)
+                               autocommit=True, connect_timeout=2,
+                               options=f"-c statement_timeout={statement_ms}")
 
     def restart(self):
         if not self.container:
@@ -84,7 +105,7 @@ class Postgres:
         # Reserve time for connection setup and the probe within the restart budget.
         while time.monotonic() + 4 < deadline:
             try:
-                with self._connect("postgres", port, options="-c statement_timeout=1500") as conn:
+                with self._connect("postgres", port, 1500) as conn:
                     if conn.execute("SELECT 1").fetchone() != (1,):
                         raise RuntimeError("Unexpected Postgres readiness reply")
                 if time.monotonic() >= deadline:

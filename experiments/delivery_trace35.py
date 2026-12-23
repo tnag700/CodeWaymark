@@ -7,22 +7,66 @@ from pathlib import Path
 import secrets
 import sys
 from tempfile import TemporaryDirectory
+from threading import Timer
 
 if __package__:
-    from .catalog30 import Client
+    from .catalog30 import Client as CatalogClient
 else:
-    from catalog30 import Client
+    from catalog30 import Client as CatalogClient
 
 
 TRACE_FILE = "delivery.json"
 
 
-def span(trace=None, link=None):
+class Client(CatalogClient):
+    """One deadline for the handshake, all trace pages and shutdown."""
+
+    def __init__(self, binary, root, *, timeout=60):
+        self.expired = False
+        self.timer = Timer(timeout, self._expire)
+        try:
+            super().__init__(binary, root)
+        except BaseException:
+            if hasattr(self, "proc"):
+                self._finish()
+            raise
+
+    def send(self, method, params, reply=True):
+        # The base constructor sends initialize immediately after opening the pipes.
+        if method == "initialize":
+            self.timer.start()
+        return super().send(method, params, reply)
+
+    def _expire(self):
+        self.expired = True
+        self.proc.kill()
+
+    def close(self):
+        try:
+            super().close()
+        finally:
+            self._finish()
+
+    def _finish(self):
+        self.timer.cancel()
+        if self.timer.ident is not None:
+            self.timer.join()
+        with closing(self.proc.stdout), closing(self.proc.stdin):
+            if self.proc.poll() is None:
+                self.proc.kill()
+                self.proc.wait(timeout=5)
+        if self.expired:
+            raise TimeoutError("CodeWaymark trace inspection deadline exceeded")
+
+
+def span(trace=None, link=None, *, line=None):
     caller = sys._getframe(1)
+    if line is None:
+        line = caller.f_lineno
     item = dict(traceId=trace if trace is not None else secrets.token_hex(16),
                 spanId=secrets.token_hex(8), attributes=[
                     dict(key="code.file.path", value=dict(stringValue=Path(caller.f_code.co_filename).name)),
-                    dict(key="code.line.number", value=dict(intValue=str(caller.f_lineno))),
+                    dict(key="code.line.number", value=dict(intValue=str(line))),
                 ])
     if link is not None:
         item["links"] = [dict(traceId=trace, spanId=link)]
@@ -106,8 +150,7 @@ def replay(binary: Path, spans: list, sources: dict[str, bytes], *, project: Pat
                 file.write(data)
         with (root / TRACE_FILE).open("x", encoding="utf-8") as file:
             json.dump(export, file)
-        client = Client(binary, root)
-        with client.proc.stdout, closing(client):
+        with closing(Client(binary, root)) as client:
             pages = _inspect(client, revision, expected)
     return dict(revision=revision, trace_file=TRACE_FILE, spans=len(spans), pages=pages,
                 links=expected.total() - len(spans), rows=expected.total(), wrong_revision_rejected=True)

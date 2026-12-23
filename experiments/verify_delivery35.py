@@ -6,8 +6,10 @@ import hashlib
 import json
 import multiprocessing
 from pathlib import Path
+import sys
 import time
 
+import psycopg
 import redis
 from redis.backoff import NoBackoff
 from redis.retry import Retry
@@ -47,35 +49,59 @@ def client(broker):
                        socket_timeout=5, socket_connect_timeout=5, retry=Retry(NoBackoff(), 0))
 
 
-def consume(pipe, broker, pg, database, replica, claim):
+@contextmanager
+def sql(pg, deadline, database="postgres"):
+    try:
+        with pg.connect(database, deadline=deadline) as conn:
+            yield conn
+        remaining(deadline)
+    except (psycopg.errors.QueryCanceled, psycopg.errors.ConnectionTimeout) as exc:
+        raise TimeoutError("indeterminate delivery during SQL wait") from exc
+
+
+def faulty_ack(stream, command, fault, checkpoint):
+    connection = stream.connection_pool.get_connection()
+    packet = connection.pack_command(*command)
+    if fault == "lose_request":
+        checkpoint("dropped")
+    else:
+        # Leave the socket open without ever reading the reply.
+        connection.send_packed_command(packet)
+        checkpoint("sent")
+
+
+def consume(pipe, broker, pg, database, replica, claim, deadline):
     """One invocation in a killable replica. Parent can stop it on either side of COMMIT."""
     def checkpoint(stage, *args):
         pipe.send((stage, *args))
-        if not pipe.poll(120) or pipe.recv() != "continue":
+        if not pipe.poll(remaining(deadline)) or pipe.recv() != "continue":
             raise TimeoutError("indeterminate delivery at " + stage)
 
     queue, group = broker.queue_id, broker.group_id
     with client(broker) as stream:
         if claim:
+            line = sys._getframe().f_lineno + 1
             entries = stream.xclaim(queue, group, replica, 0, [claim])
         else:
+            line = sys._getframe().f_lineno + 1
             [(name, entries)] = stream.xreadgroup(group, replica, {queue: ">"}, count=1)
             require(name == queue, "wrong stream")
         [(entry, fields)] = entries
-        pipe.send(("delivery", entry, span(fields["trace"], fields["span"])))
+        pipe.send(("delivery", entry, span(fields["trace"], fields["span"], line=line)))
         event = fields["subscriber"], fields["operation"], int(fields["payload"])
-        with pg.connect(database) as conn:
-            pipe.send(("start", conn.info.backend_pid, event))
-            result = apply(conn, *event, before_commit=lambda: checkpoint("open"))
+        try:
+            with sql(pg, deadline, database) as conn:
+                pipe.send(("start", conn.info.backend_pid, event))
+                result = apply(conn, *event, before_commit=lambda: checkpoint("open"))
+        except TimeoutError:
+            pipe.send(("timeout",))
+            return
         pipe.send(("result", result))
-        if not pipe.poll(120):
+        if not pipe.poll(remaining(deadline)):
             raise TimeoutError("indeterminate ACK")
         command = pipe.recv()
-        if command == "lose_reply":
-            # Issue XACK once. Keep the socket open without ever reading the reply.
-            connection = stream.connection_pool.get_connection()
-            connection.send_command("XACK", queue, group, entry)
-            checkpoint("sent")
+        if command in ("lose_reply", "lose_request"):
+            faulty_ack(stream, ("XACK", queue, group, entry), command, checkpoint)
             return
         require(command == "continue", "unexpected ACK instruction")
         # A conflict is a terminal rejection in this fixture. Never relay its payload.
@@ -91,6 +117,8 @@ class Attempt:
         if not self.pipe.poll(remaining(self.deadline)):
             raise TimeoutError("indeterminate delivery waiting for " + expected)
         stage, *data = self.pipe.recv()
+        if stage == "timeout":
+            raise TimeoutError("indeterminate delivery during replica SQL wait")
         require(stage == expected, f"expected {expected}, got {stage}")
         return data
 
@@ -120,7 +148,7 @@ class Stand:
 
     def publish(self, event):
         subscriber, operation, payload = event
-        source = span()
+        source = span(line=sys._getframe().f_lineno + 1)
         entry = self.stream.xadd(self.queue, dict(subscriber=subscriber, operation=operation,
                                                 payload=payload, trace=source["traceId"],
                                                 span=source["spanId"]))
@@ -134,7 +162,8 @@ class Stand:
         entry = claim or self.publish(event)
         ctx = multiprocessing.get_context("spawn")
         pipe, child = ctx.Pipe()
-        worker = ctx.Process(target=consume, args=(child, self.broker, self.sender, database, replica, claim))
+        worker = ctx.Process(target=consume, args=(child, self.broker, self.sender, database,
+                                                  replica, claim, self.deadline))
         worker.start()
         child.close()
         try:
@@ -191,7 +220,7 @@ class Stand:
         with self.attempt(event, "A") as (one, _, owner):
             one.read("open")
             with self.attempt(event, "B") as (two, _, waiter):
-                with self.sender.connect() as observer:
+                with sql(self.sender, self.deadline) as observer:
                     while True:
                         blockers = observer.execute("SELECT pg_blocking_pids(%s)", (waiter,)).fetchone()[0]
                         if owner in blockers:
@@ -205,14 +234,14 @@ class Stand:
 
     def forward(self, expected="applied", *, database="postgres", drop_receipt=False):
         # The relay can only see committed outbox rows. Never hold a distributed transaction.
-        with self.sender.connect(database) as source:
+        with sql(self.sender, self.deadline, database) as source:
             rows = source.execute(
                 "SELECT id, subscriber, operation, payload FROM outbox WHERE NOT sent ORDER BY id"
             ).fetchall()
             require(len(rows) == 1, "expected exactly one pending outbox row at this checkpoint")
             row_id, *event = rows[0]
             self.counts["relay_attempts"] += 1
-            with self.receiver.connect() as target:
+            with sql(self.receiver, self.deadline) as target:
                 outcome = apply(target, *event, receiver=True)
             require(outcome == expected, "unexpected receiver outcome")
             if not drop_receipt:
@@ -222,7 +251,7 @@ class Stand:
     def verify(self, sent, received, *, unsent=(), split=()):
         sender = Counter()
         for database, events in (("postgres", sent), ("other", split)):
-            with self.sender.connect(database) as conn:
+            with sql(self.sender, self.deadline, database) as conn:
                 sender.update(check_effects(conn, database, events))
                 rows = conn.execute("SELECT subscriber, operation, payload, sent FROM outbox").fetchall()
                 expected = [(*event, True) for event in events]
@@ -230,7 +259,7 @@ class Stand:
                     expected.remove((*event, True))
                     expected.append((*event, False))
                 compare(database + " outbox", expected, rows)
-        with self.receiver.connect() as conn:
+        with sql(self.receiver, self.deadline) as conn:
             receiver = check_effects(conn, "receiver", received)
         remaining(self.deadline)
         return sender, receiver
@@ -255,8 +284,8 @@ def check_effects(conn, role, events):
     return Counter(effects)
 
 
-def expire(pg, event, *, receiver=False):
-    with pg.connect() as conn:
+def expire(pg, event, deadline, *, receiver=False):
+    with sql(pg, deadline) as conn:
         conn.execute("UPDATE inbox SET expires_at=now() - interval '1 second' "
                      "WHERE subscriber=%s AND operation=%s", event[:2])
         expired = conn.execute("SELECT subscriber, operation, payload FROM inbox WHERE expires_at <= now()")
@@ -293,18 +322,22 @@ def crash(stand, accepted, case):
         if case != "before_commit":
             worker.resume()
             require(worker.read("result") == ["applied"], "crash point missed")
+        if case == "lost_ack_request":
+            worker.pipe.send("lose_request")
+            worker.read("dropped")
+            stand.counts["lost_ack_requests"] += 1
         worker.finish(crash=True)
     start = time.monotonic()
     stand.pending(entry, "A", 1)
     if case == "restart":
-        with stand.sender.connect() as conn:
+        with sql(stand.sender, stand.deadline) as conn:
             old = conn.execute("SELECT pg_postmaster_start_time()").fetchone()
         start = time.monotonic()
         stand.sender.restart()
         ready = time.monotonic()
         stand.recovery["sql_ready"] = round(ready - start, 3)
         start = ready
-        with stand.sender.connect() as conn:
+        with sql(stand.sender, stand.deadline) as conn:
             require(old != conn.execute("SELECT pg_postmaster_start_time()").fetchone(),
                     "postmaster did not restart")
     if case == "before_commit":
@@ -322,7 +355,7 @@ def protected(stand):
     stand.forward()
     stand.verify([race], [race])
     stand.deliver(("a", "race", 99), "conflict")
-    with stand.receiver.connect() as target:
+    with sql(stand.receiver, stand.deadline) as target:
         require(apply(target, "a", "race", 99, receiver=True) == "conflict", "receiver conflict lost")
     stand.verify([race], [race])
     # Same operation for another subscriber must not be suppressed.
@@ -331,16 +364,16 @@ def protected(stand):
     stand.forward()
     accepted = [race, other]
     stand.verify(accepted, accepted)
-    for case in ("before_commit", "after_commit", "restart"):
+    for case in ("before_commit", "after_commit", "lost_ack_request", "restart"):
         crash(stand, accepted, case)
 
-    event = ("a", "lost_ack", 5)
+    event = ("a", "lost_ack_reply", 5)
     with stand.attempt(event, "A") as (worker, _, _):
         stand.complete(worker, "applied", lose_reply=True)
     start = time.monotonic()
     stand.settled()
     # The broker processed XACK. Only a new producer submission can repeat this operation.
-    recover(stand, "lost_ack", accepted, event, start=start)
+    recover(stand, "lost_ack_reply", accepted, event, start=start)
 
     event = ("a", "outbox", 6)
     stand.deliver(event)
@@ -370,16 +403,30 @@ def controls(stand, accepted):
     stand.forward()
     known.append(expired)
     stand.verify(known, known, split=[split])
-    expire(stand.sender, expired)
+    expire(stand.sender, expired, stand.deadline)
     stand.deliver(expired)
     stand.forward("duplicate", drop_receipt=True)
     twice = known + [expired]
     first = counts(expired, twice, known, unsent=[expired], split=[split])
-    expire(stand.receiver, expired, receiver=True)
+    expire(stand.receiver, expired, stand.deadline, receiver=True)
     stand.forward()
     both = counts(expired, twice, twice, split=[split])
     stand.settled()
     return dict(split=divided, sender_key_removed=first, both_keys_removed=both)
+
+
+def check_lock_timeout(pg):
+    with pg.connect("checks") as owner, owner.transaction():
+        owner.execute("LOCK TABLE effects IN ACCESS EXCLUSIVE MODE")
+        start = time.monotonic()
+        try:
+            with sql(pg, start + 1, "checks") as reader:
+                reader.execute("SELECT count(*) FROM effects")
+        except TimeoutError as error:
+            require(isinstance(error.__cause__, psycopg.errors.QueryCanceled),
+                    "lock test failed before PostgreSQL cancelled the blocked query")
+            return seconds(start)
+        raise AssertionError("blocked query confirmed a result")
 
 
 def exercise(postgres, redis_image):
@@ -391,6 +438,7 @@ def exercise(postgres, redis_image):
             setup(conn)
         with sender.connect("checks") as conn:
             run_checks(conn)
+        lock_wait = check_lock_timeout(sender)
         with sender.connect("other") as conn:
             setup(conn)
         with receiver.connect() as conn:
@@ -399,20 +447,33 @@ def exercise(postgres, redis_image):
             stand = Stand(broker, stream, sender, receiver)
             accepted, observed = protected(stand)
             counts = dict(stand.counts)
-            require(counts == dict(published=10, deliveries=13, handler_starts=13,
-                                   ack_replies=9, lost_ack_replies=1, relay_attempts=8),
+            require(counts == dict(published=11, deliveries=15, handler_starts=15,
+                                   ack_replies=10, lost_ack_requests=1, lost_ack_replies=1, relay_attempts=9),
                     f"unexpected protected counts {counts}")
             negative = controls(stand, accepted)
             return stand.spans, dict(postgres=version, redis=stream.info("server")["redis_version"],
                                     protected=dict(**counts, **observed),
                                     recovery_seconds=stand.recovery, controls=negative,
+                                    cancelled_sql_seconds=lock_wait,
                                     including_controls=dict(stand.counts))
 
 
 def sources():
     paths = ("verify_delivery35.py", "delivery_store35.py", "delivery_trace35.py",
-             "postgres35.py", "redis30.py", "test_delivery_store35.py")
+             "postgres35.py", "redis30.py", "test_delivery_store35.py", "catalog30.py")
     return {name: Path(__file__).with_name(name).read_bytes() for name in paths}
+
+
+def redis_sites(spans, lines):
+    sites = Counter()
+    for item in spans:
+        attrs = {a["key"]: a["value"] for a in item["attributes"]}
+        line = int(attrs["code.line.number"]["intValue"])
+        calls = [name for name in ("xadd", "xreadgroup", "xclaim") if f".{name}(" in lines[line-1]]
+        require(len(calls) == 1 and attrs["code.file.path"]["stringValue"] == "verify_delivery35.py",
+                "expected exactly one Redis site at observed coordinates")
+        sites[calls[0]] += 1
+    return sites
 
 
 def main():
@@ -428,7 +489,10 @@ def main():
     start = time.monotonic()
     spans, report = exercise(args.postgres, args.redis)
     require(snapshot == sources(), "experiment sources changed during run")
+    sites = redis_sites(spans, snapshot["verify_delivery35.py"].decode().splitlines())
+    require(sites == dict(xadd=15, xreadgroup=15, xclaim=4), "unexpected Redis call sites")
     report["mcp"] = replay(binary, spans, snapshot, project=args.project)
+    report["mcp"]["sites"] = sites
     require(report["mcp"]["links"] == report["including_controls"]["deliveries"], "missing delivery links")
     report.update(seconds=seconds(start), binary_sha256=hashlib.sha256(binary.read_bytes()).hexdigest())
     print(json.dumps(report))

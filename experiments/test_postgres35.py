@@ -14,6 +14,7 @@ else:
 IMAGE = "sha256:" + "a" * 64
 CONTAINER = "b" * 64
 RESTART_REPLIES = [IMAGE, CONTAINER, "127.0.0.1:2345", CONTAINER, "127.0.0.1:3456", CONTAINER, ""]
+START_REPLIES = [IMAGE, CONTAINER, "127.0.0.1:2345", CONTAINER, ""]
 
 
 def fake_driver():
@@ -70,6 +71,39 @@ class PostgresTests(unittest.TestCase):
             with self.assertRaises(RuntimeError):
                 pg.connect()
 
+    def test_statement_limit_is_capped_and_deducts_connection_time(self):
+        driver = fake_driver()
+        with patch.dict(sys.modules, psycopg=driver), patch.object(
+            postgres35, "_docker", side_effect=START_REPLIES
+        ), postgres35.Postgres(IMAGE) as pg:
+            self.assertEqual(driver.connect.call_args.kwargs["options"], "-c statement_timeout=1500")
+            with patch.object(postgres35.time, "monotonic", return_value=10):
+                for deadline, ms in ((None, 15000), (130, 15000), (10.25, 250)):
+                    pg.connect(deadline=deadline)
+                    options = driver.connect.call_args.kwargs
+                    self.assertEqual(options["connect_timeout"], 2)
+                    self.assertEqual(options["options"], f"-c statement_timeout={ms}")
+            with patch.object(postgres35.time, "monotonic", side_effect=[10, 10.25, 10.26]):
+                conn = pg.connect(deadline=10.5)
+                conn.execute.assert_called_once_with("SET statement_timeout = 250")
+
+    def test_expired_deadline_never_disables_timeout_or_returns_a_late_connection(self):
+        driver = fake_driver()
+        with patch.dict(sys.modules, psycopg=driver), patch.object(
+            postgres35, "_docker", side_effect=START_REPLIES
+        ), postgres35.Postgres(IMAGE) as pg:
+            driver.connect.reset_mock()
+            with patch.object(postgres35.time, "monotonic", return_value=10):
+                for deadline in (9, 10, 10.0001):
+                    with self.assertRaisesRegex(TimeoutError, "indeterminate"):
+                        pg.connect(deadline=deadline)
+                driver.connect.assert_not_called()
+            for times in ([10, 10.5], [10, 10.25, 10.5]):
+                with patch.object(postgres35.time, "monotonic", side_effect=times):
+                    with self.assertRaisesRegex(TimeoutError, "indeterminate"):
+                        pg.connect(deadline=10.5)
+            self.assertEqual(driver.connect.return_value.close.call_count, 2)
+
     def test_restart_rechecks_sql_and_refreshes_the_port_for_spawned_workers(self):
         driver = fake_driver()
         connection = driver.connect.return_value
@@ -94,6 +128,7 @@ class PostgresTests(unittest.TestCase):
                 self.assertEqual(options["host"], "127.0.0.1")
                 self.assertEqual(options["port"], 3456)
                 self.assertEqual(options["dbname"], "subscriber")
+                self.assertEqual(options["options"], "-c statement_timeout=15000")
                 self.assertTrue(options["autocommit"] and options["password"] == password)
             with self.assertRaises(RuntimeError):
                 pg.connect()
