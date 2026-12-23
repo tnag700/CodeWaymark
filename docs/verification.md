@@ -1,5 +1,41 @@
 # Verification
 
+## Stage 16
+
+See the [early exit walkthrough](loops.md) and [per-exit comparison](measurements-loops36.csv). Build the [release server and Roslyn adapter](../README.md#build-from-source) first. Use PowerShell, Python 3.11+, .NET 10 and Git. The [external source pins](#checks-against-external-sources) apply to the 97 rules. The control replay also needs QwenShoggoth objects `fceb8ee397c0bf8beb7d45823539c52296b85a4f` and `60ff791157f847af8e8b0443432c680f171b4797`. All three replays launch the selected executable over stdio on disposable projects.
+
+```powershell
+$server = (Resolve-Path target/release/codewaymark-mcp.exe).Path
+cargo fmt --all -- --check
+cargo clippy --release --locked --all-targets --all-features -- -D warnings
+cargo test --release --locked --bin codewaymark-mcp -- control::dependence:: semantic32_ semantics32_ search33_ --include-ignored --test-threads=1
+python -B -X utf8 experiments/test_adapter32.py
+python -B -X utf8 -m unittest discover -s experiments -p 'test_control32.py' -v
+python -B -X utf8 experiments/verify_control32.py $server ../QwenShoggoth --output target/control36.json
+python -B -X utf8 experiments/verify_rules32.py $server ../QwenShoggoth ../corpus/rules --search --output target/rules36.json
+python -B -X utf8 -W error::ResourceWarning experiments/verify_loops36.py $server --output target/loops36.json --rules-report target/rules36.json
+```
+
+The loop fixture selects each action by line and UTF-16 column. It checks the source hash, Roslyn diagnostics, paged rows, active JSON and Markdown. A negative case must be incomplete and carry neither branches nor a proof ID. The 97-rule replay additionally checks earlier guards, branch polarity, location and equality of proof IDs between `build_flow` and `get_context` in deep mode. The search prompt includes the symbol and first guard. A supported rule alone does not establish a control dependency.
+
+Pass `--rules-report` to compare each project, symbol, line, action, result or refusal reason, search rank and search status against the checked-in alpha.16 CSV. The report must come from a successful `--search` run. Omit this option to exercise just the 15 loop cases without external repositories.
+
+### Local Windows results
+
+The release executable at `fb181f8` had SHA-256 `4d26e98a8a70d3f759027cf5641a6c8633b96ffcad78633aba8116099878b17c`. The control replay used Roslyn 5.9.0.0. These measurements include overlapping runs and do not establish CI or production performance.
+
+| Check | Result | Seconds |
+|---|---|---:|
+| Formatting and Clippy | Passed with warnings denied | 15.994 |
+| Selected Rust tests | 53 passed, 599 filtered out | 5.26 excluding build |
+| Roslyn protocol and Python measurement tests | 18 and 5 passed | 1.389 and 0.102 |
+| Loop cases and per-exit comparison | 9 proofs, 6 expected gaps, 97 matching rows | 5.707 |
+| Reopen an isolated copy of the original CountOccurrences body | Old gap, refreshed proof, stable ID across two alpha.16 processes | 9.648 |
+| Membership and queue replay | 640 C# and 640 Python executions, zero differences. Two RestoreSessions snapshots passed inversion, save and undo. | 62.185 |
+| Pinned static rules and deep search | 64 proofs including all 45 previous proofs. 33 gaps. 96 first places and 95 supported rules. | 190.177 |
+
+The two RestoreSessions methods had no binding errors. Their partial compilations reported 168 and 236 errors elsewhere. Only the small queue programs were executed. The rule replay inspects source and does not run the 97 methods. In the 21 former loop gaps, 19 proofs were added. Two QwenShoggoth cases remain open, an implicit throw in `Doc` and lock cleanup in `RestoreSessions`.
+
 ## Stage 15
 
 The [delivery guide in Russian](delivery.md) describes the failure points, time measurements and limits. [Recorded results](measurements-delivery35.json) cover one local run at `34301339a13b9843d9901ff8fb894b8d563f9fe9` with the unchanged 3.0.0-alpha.14 server.

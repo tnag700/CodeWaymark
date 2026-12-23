@@ -4,6 +4,8 @@
 
 [Руководство на русском](docs/README.ru.md) · [Verification and limits](docs/verification.md) · [Search vocabulary](docs/terminology-sources.md) · [История наблюдений](docs/observations.md)
 
+**3.0.0-alpha.16** can explain a C# early return or throw before a loop. The server checks whether any normal path through the loop reaches the same action. It keeps an explicit gap if a back edge can reach that action or if cleanup is unknown. See the [stage 16 checks](docs/verification.md#stage-16) and the [plan for stages 16–18](docs/plan-16-18.md).
+
 **3.0.0-alpha.14** adds a local observation journal. A verified debugger stop at a standalone return can be revisited after restart. Each result distinguishes the position reached, the test outcome, broker acknowledgment and storage evidence. Redis Streams experiments can also correlate DAP events with OTLP links.
 
 The [stage 15 delivery experiment](docs/verification.md#stage-15) runs two Redis Streams consumers against PostgreSQL. It checks which changes survive a crash and when a repeated delivery can change data twice. The fixture runs separately from the server.
