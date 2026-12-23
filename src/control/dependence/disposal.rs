@@ -113,13 +113,19 @@ fn dispose(block: &Block, step: &Operation) -> Option<()> {
 }
 
 fn null_check(block: &Block, step: &Operation, call: Id, end: Id) -> bool {
-    let [capture, test] = block.operations.as_slice() else {
-        return false;
+    // Roslyn may first capture a conversion to IDisposable. An enumerator
+    // that implements it directly can be tested without that conversion.
+    let test = match block.operations.as_slice() {
+        [test] => test,
+        [capture, test]
+            if generated(capture, step) && capture.kind.as_deref() == Some("FlowCapture") =>
+        {
+            test
+        }
+        _ => return false,
     };
     let is_null = |op: &Operation| generated(op, step) && op.kind.as_deref() == Some("IsNull");
-    generated(capture, step)
-        && capture.kind.as_deref() == Some("FlowCapture")
-        && is_null(test)
+    is_null(test)
         && block.condition.as_ref().is_some_and(is_null)
         && block.polarity() == Ok(true)
         && regular(&block.conditional, end)

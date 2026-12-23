@@ -79,6 +79,15 @@ SOURCE = "static class Loops {\n" + COUNT + INVERTED + """    static int Outer(b
         foreach (var item in items) total += item;
         return total;
     }
+    static int NestedEach(bool stop, System.Collections.Generic.IEnumerable<int> items) {
+        if (stop) return -1;
+        foreach (var a in items) {
+            foreach (var b in items) {
+                if (a == b) return 1;
+            }
+        }
+        return 2;
+    }
     static int UserFinally(bool stop, int[] items) {
         if (stop) return -1;
         foreach (var item in items) {
@@ -165,6 +174,7 @@ def run(binary):
                 check(client, "Skip", "return", "stop"),
                 check(client, "Each", "return", "stop"),
                 check(client, "EachList", "return", "stop"),
+                check(client, "NestedEach", "return", "stop"),
                 check(client, "UserFinally", "return", gap="finally"),
                 check(client, "WithResource", "return", gap="finally"),
                 check(client, "FromInner", "return", "stop", scope="iteration"),

@@ -292,3 +292,17 @@ fn null_guarded_foreach_cleanup_rejects_changed_operations_and_transfers() {
     cfg["blocks"][5]["fallthrough"]["to"] = json!(7);
     assert_gap(&cfg, FOREACH, 10);
 }
+
+#[test]
+fn reference_enumerator_can_check_for_null_without_an_extra_capture() {
+    let mut cfg = null_guarded_cleanup();
+    cfg["blocks"][5]["operations"]
+        .as_array_mut()
+        .unwrap()
+        .remove(0);
+    let result = explain(&cfg, FOREACH, "return", 10);
+    assert_eq!(result["status"], "ok", "{result}");
+    assert_eq!(result["condition"]["text"], "stop");
+    cfg["blocks"][5]["operations"][0]["kind"] = json!("FlowCapture");
+    assert_gap(&cfg, FOREACH, 10);
+}
