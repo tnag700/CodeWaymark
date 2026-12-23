@@ -22,12 +22,12 @@ The last command runs the SQL fixture checks as well as the end-to-end replay. O
 
 ### Results on Windows
 
-The 23 focused Python tests passed in 13.534 seconds with no skips. Two live runs with PostgreSQL 18.4 and Redis 8.10.2 took 53.043 and 44.680 seconds including setup, cleanup and stdio inspection. The first overlapped other checks. The counts matched.
+The 23 focused Python tests passed in 13.534 seconds with no skips. Two live runs with PostgreSQL 18.4 and Redis 8.10.2 took 53.043 and 44.680 seconds including setup, cleanup and stdio inspection. The first overlapped other checks. A third run using the exact Git blobs took 44.641 seconds. All counts matched. The recorded working copy had CRLF endings in `catalog30.py` and `redis30.py`. The Git copy uses LF, so its seven-file fingerprint differs. Always use the revision from the matching run.
 
 | Check | Result |
 |---|---|
 | Shared sender database, separate receiver | 11 publications, 15 deliveries, 15 handler starts, 8 accepted operations, 9 relay attempts. Each side recorded exactly 8 effects. One conflicting payload rejected per side. Zero pending and zero lag. |
-| Recovery within 120 seconds | Worker killed before and after commit, dropped ACK packet, discarded ACK response, PostgreSQL restart and repeated outbox delivery. The longest recovery after readiness took 1.965 seconds. SQL restart readiness took 0.888 and 1.288 seconds separately. A deliberately blocked query was cancelled after about one second. |
+| Recovery within 120 seconds | Worker killed before and after commit, dropped ACK packet, discarded ACK response, PostgreSQL restart and repeated outbox delivery. The longest recovery after readiness took 1.965 seconds. SQL restart readiness took 0.888, 1.288 and 1.256 seconds separately. A deliberately blocked query was cancelled after about one second. |
 | Negative controls, effects per key | Separate sender databases gave 2 sender effects and 1 receiver effect. Expired keys still suppressed repeats until deleted. Removing the sender key gave 2 and 1. Removing the receiver key as well gave 2 and 2. |
 | Live MCP including controls | 34 OTLP spans from 15 sends, 15 initial reads and 4 claims. All 19 directed links and locations matched. The wrong revision was rejected. A second connected MCP reader returned 53 rows and matched all 34 sites to current source cards with `compare_static`. |
 
