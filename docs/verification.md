@@ -1,4 +1,50 @@
-# Verification for 3.0.0-alpha.13.2
+# Verification
+
+## Stage 14
+
+The [observation guide](observations.md) covers the journal, scope of each measurement and the Redis attempt identifier. Run the following commands in PowerShell after building the release server and Roslyn adapter. Use Python 3.11+ with debugpy installed. The .NET replays require Windows, .NET 10, a local netcoredbg installation and the corresponding test dependencies. R07 expects a local QwenShoggoth Git checkout with revision `fceb8ee397c0bf8beb7d45823539c52296b85a4f` and its packages in the NuGet cache. Redis requires a running Docker engine and the full SHA-256 ID of an existing local Redis image.
+
+```powershell
+$server = (Resolve-Path target/release/codewaymark-mcp.exe).Path
+$debuggerPath = 'D:\tools\netcoredbg\netcoredbg.exe'
+$redisImage = docker image inspect --format '{{.Id}}' redis
+cargo test --release --locked --bin codewaymark-mcp -- flows::documents:: flows::observed:: report::tests::
+cargo test --release --locked --test context -- semantics31_ lifecycle30 rule30_document language30_rule codewaymark_ inspect_trace published_scenarios --include-ignored --test-threads=1
+python -B experiments/verify_history34.py $server --output target/history34.json
+python -B experiments/verify_dap30.py $server
+python -B experiments/test_r07_34.py
+python -B experiments/verify_r07_34.py $server ../QwenShoggoth $debuggerPath --output target/r07-34.json
+python -B experiments/verify_redis34.py $server $debuggerPath $redisImage --output target/redis-34.json
+python -B experiments/verify_dap_net30.py $server $debuggerPath
+python -B experiments/verify_dap_stream30.py $server $debuggerPath $redisImage
+```
+
+The test fixtures launch the debugger and run the test processes. The MCP server receives their exported evidence. The R07 test driver calls the same method as xUnit in a separate process. Its module, PID, binary, PDB and source checks happen in the driver and verifier. The server independently checks the export against the selected project, frame metadata and local source.
+
+### Results for 3.0.0-alpha.14
+
+These are local Windows measurements. Some checks ran concurrently. The elapsed times describe one run. Rust timings exclude compilation. On alpha.13.2, importing two runs, restarting, deleting the export and requesting the same flow again left **zero** observations on the rebuilt page. The new server retained both.
+
+| Check | Result | Seconds |
+| --- | --- | ---: |
+| Focused Rust tests | 79 passed, including rollback of an uncommitted batch, simultaneous reading, conflicts, the 30-day cutoff and copied databases | 10.01 |
+| MCP integration tests | 11 passed, including document refresh, stale cursors and restart recovery | 25.80 |
+| Two clients and debugpy | Import, restart, rebuild without export, repeat import, edit guard, submit old export produced 2, 2, 2, 2, 0, 0 current hits. Two older records remained until explicit cleanup. A separate set of 65 synthetic events split into pages of 64 and 1. Clearing one claim removed 33 and retained 32. | 18.69 |
+| Both Python document formats | Both excluded invalid stops. Only v2 restored the verified runs. Clearing history restored the static document. | 22.63 |
+| R07 under xUnit and netcoredbg | Both passed. Stops at 2809 twice, 2810 and 2815. PDB, selected process, cancellation, project and build checks passed. No return value was inferred. | 55.44 |
+| Redis Streams with OTLP and DAP | Two readers in one group. Six deliveries, 12 spans, 12 frames, six links, zero pending. Dropping one link left five confirmations. Removing all OTLP spans while keeping DAP tags left zero. | 12.84 |
+| Existing .NET DAP replay | Four processes, 12 stops, Roslyn and Tree-sitter fallback. Rejected foreign projects. | 94.64 |
+| Existing Redis replay without OTLP | Six deliveries with Roslyn, six explicit gaps with Tree-sitter alone. | 33.19 |
+| [97 rule locations](rules-3.0-alpha10.csv) | All 97 appeared in the candidates, 96 ranked first, 95 had a supported static answer. The control analysis verified 45 dependencies and reported 52 gaps. Each record matched alpha.13.2 after excluding query timing. | 142.80 |
+| Chrome | Graph, list, incomplete decisions, legacy fallback, Markdown and option state passed. | 11.51 |
+
+Formatting, Clippy with warnings denied and the four R07 verifier tests passed. A fresh Codex app-server listed 15 tools, including `observation_history`. The installed server answered the README queries and resolved the Rust definition across files.
+
+Windows reported a nonempty snapshot directory after the pagination check. The cleanup helper now retries errors 32 and 145 up to six times. Both cleanup tests passed (`python -B experiments/test_snapshot30.py CleanupTests`). Two consecutive history replays completed on the installed server, including cleanup.
+
+The R07 debugger failed at `configurationDone` with a custom temporary directory under the checkout. The successful run used the normal Windows temporary directory. Each Redis replay used a fresh group and first deliveries. The broker receipt does not measure a database commit. The 97-rule check compares static answers with pinned sources. It does not execute those 97 methods.
+
+## Launch checks for 3.0.0-alpha.13.2
 
 The launch checks used a Windows release build, real MCP processes over stdio and disposable project directories. They exercised the new server identity, isolated storage, the language adapters, bilingual search, the browser UI and reopening an index. The figures below describe local runs. They do not measure execution of the analyzed applications or CI coverage.
 

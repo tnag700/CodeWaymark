@@ -2,7 +2,9 @@
 
 **CodeWaymark is a local MCP server for tracing how code makes decisions.** Start with a question, a symbol, or a changed file. Follow the call sites, inspect conditions and state changes, and open the source behind each result.
 
-[Руководство на русском](docs/README.ru.md) · [Verification and limits](docs/verification.md) · [Search vocabulary](docs/terminology-sources.md)
+[Руководство на русском](docs/README.ru.md) · [Verification and limits](docs/verification.md) · [Search vocabulary](docs/terminology-sources.md) · [История наблюдений](docs/observations.md)
+
+**3.0.0-alpha.14** adds a local observation journal. A verified debugger stop at a standalone return can be revisited after restart. Each result distinguishes the position reached, the test outcome, broker acknowledgment and storage evidence. Redis Streams experiments can also correlate DAP events with OTLP links.
 
 ## Try a question
 
@@ -88,9 +90,14 @@ To explore the same tools in a local browser, run the following command and open
 | Which calls lead to a write, return, throw or asynchronous operation? | `trace_flow`, `build_flow`, `analyze_async` |
 | Which callers or documented flows might an edit affect? | `analyze_changes`, `audit_flows` |
 | What did an existing report or execution observe? | `inspect_sarif`, `inspect_coverage`, `inspect_trace` |
+| Which runs reached a return site in this or an earlier claim version? | `observation_history` |
 | How can I download a separate snapshot of a public Git revision? | `import_repository` |
 
 ## Data and trust
+
+With `behavior_version=2`, `build_flow` imports normalized return-site observations from a trusted local test export. Omit `observations` to reuse compatible facts for the same saved scenario. Matching checks the claim ID, claim version, source, project and selected build. A conflicting event produces a gap. The journal records a debugger stop separately from the result reported by the test runner.
+
+Call `observation_history` with `project_path` and an optional `claim_id` for a 64-row page across versions. Use `next_offset` as `offset` to continue. Records expire after 30 days. Explicit `operation="prune"` removes expired records. **`operation="clear"` deletes the selected history**, including all claims in that project if no filter is given. The database is `.codewaymark/observations.db`. Original exports remain under the user's control.
 
 Use one consistent, fully resolved absolute path for each trusted project. CodeWaymark watches indexed sources and writes a local SQLite index, Markdown and JSON under `.codewaymark/` in each project. Add this directory to the project's ignore file before committing. Generated material can contain source excerpts. A new index is built on first use. The SQLite format identifier stays at `0x47573130` for compatibility. Existing indexes under older names are left untouched. Previously exported observation files remain readable.
 
