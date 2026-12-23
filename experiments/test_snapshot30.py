@@ -15,7 +15,21 @@ else:
 
 class CleanupTests(unittest.TestCase):
     @patch("time.sleep")
-    def test_only_a_transient_windows_share_violation_is_retried(self, sleep):
+    def test_directory_still_nonempty_after_client_exit_has_bounded_retries(self, sleep):
+        busy = OSError("directory not empty")
+        busy.winerror = 145
+        temp = Mock()
+        temp.cleanup.side_effect = [busy, None]
+        finish_snapshot(temp)
+        self.assertEqual(temp.cleanup.call_count, 2)
+        sleep.assert_called_once()
+        temp.cleanup.side_effect = busy
+        with self.assertRaises(OSError):
+            finish_snapshot(temp)
+        self.assertEqual(temp.cleanup.call_count, 9)
+
+    @patch("time.sleep")
+    def test_transient_windows_share_violation_is_retried_but_access_denied_is_not(self, sleep):
         busy = PermissionError()
         busy.winerror = 32
         temp = Mock()

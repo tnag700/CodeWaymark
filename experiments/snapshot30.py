@@ -13,14 +13,14 @@ import uuid
 
 
 def finish_snapshot(temp):
-    # On Windows the language adapter can still hold its working directory
-    # briefly after the stdio server exits. Never suppress a permanent error.
+    # After stdio exit Windows may still report a sharing violation (32)
+    # or a nonempty directory (145). Never suppress a permanent error.
     for attempt in range(7):
         try:
             temp.cleanup()
             return
-        except PermissionError as err:
-            if getattr(err, "winerror", None) != 32 or attempt == 6:
+        except OSError as err:
+            if getattr(err, "winerror", None) not in (32, 145) or attempt == 6:
                 raise
             time.sleep(.05 * 2**attempt)
 
