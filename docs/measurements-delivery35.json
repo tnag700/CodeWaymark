@@ -1,0 +1,67 @@
+{
+  "postgres": "18.4 (Debian 18.4-1.pgdg13+1)",
+  "redis": "8.10.2",
+  "protected": {
+    "published": 11,
+    "deliveries": 15,
+    "handler_starts": 15,
+    "ack_replies": 10,
+    "relay_attempts": 9,
+    "lost_ack_requests": 1,
+    "lost_ack_replies": 1,
+    "accepted": 8,
+    "sender_effects": 8,
+    "receiver_effects": 8,
+    "pending": 0,
+    "conflicts_per_side": 1
+  },
+  "recovery_seconds": {
+    "before_commit": 1.936,
+    "after_commit": 1.965,
+    "lost_ack_request": 1.884,
+    "sql_ready": 0.888,
+    "restart": 1.337,
+    "lost_ack_reply": 1.359,
+    "outbox": 0.097
+  },
+  "controls": {
+    "split": [
+      2,
+      1
+    ],
+    "sender_key_removed": [
+      2,
+      1
+    ],
+    "both_keys_removed": [
+      2,
+      2
+    ]
+  },
+  "cancelled_sql_seconds": 1.002,
+  "including_controls": {
+    "published": 15,
+    "deliveries": 19,
+    "handler_starts": 19,
+    "ack_replies": 14,
+    "relay_attempts": 14,
+    "lost_ack_requests": 1,
+    "lost_ack_replies": 1
+  },
+  "mcp": {
+    "revision": "01f48278f46f04946ece2a8d2dc4ba10b1ae1043b0a4831af93c2d0799c3f7a5",
+    "trace_file": "delivery.json",
+    "spans": 34,
+    "pages": 1,
+    "links": 19,
+    "rows": 53,
+    "wrong_revision_rejected": true,
+    "sites": {
+      "xadd": 15,
+      "xreadgroup": 15,
+      "xclaim": 4
+    }
+  },
+  "seconds": 53.043,
+  "binary_sha256": "cdb8b67101e0096506d6f3f38669a49a4cd811d55804180f7fded28c8958e73a"
+}

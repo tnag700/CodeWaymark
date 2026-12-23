@@ -6,6 +6,8 @@
 
 **3.0.0-alpha.14** adds a local observation journal. A verified debugger stop at a standalone return can be revisited after restart. Each result distinguishes the position reached, the test outcome, broker acknowledgment and storage evidence. Redis Streams experiments can also correlate DAP events with OTLP links.
 
+The [stage 15 delivery experiment](docs/verification.md#stage-15) runs two Redis Streams consumers against PostgreSQL. It checks which changes survive a crash and when a repeated delivery can change data twice. The fixture runs separately from the server.
+
 ## Try a question
 
 Suppose a project contains this Python function in `retry.py`.

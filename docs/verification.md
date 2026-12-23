@@ -1,5 +1,38 @@
 # Verification
 
+## Stage 15
+
+The [delivery guide in Russian](delivery.md) describes the failure points, time measurements and limits. [Recorded results](measurements-delivery35.json) cover one local run at `34301339a13b9843d9901ff8fb894b8d563f9fe9` with the unchanged 3.0.0-alpha.14 server.
+
+Use the repository root, PowerShell, Python 3.14 and Docker with Linux containers. Build the release server first. Have trusted local images for `postgres:18` and Redis 8 with `redis-cli`. The commands below use the exact local Redis image ID from this test. Substitute your own local ID if necessary. The driver starts two disposable PostgreSQL instances and one Redis instance with ephemeral loopback ports. It restarts only the sender database container and removes its test containers and anonymous volumes on exit.
+
+```powershell
+python -m venv target/delivery-venv
+$py = (Resolve-Path target/delivery-venv/Scripts/python.exe).Path
+& $py -m pip install 'psycopg[binary]==3.3.10' 'redis==7.4.1'
+$env:CODEWAYMARK_MCP = (Resolve-Path target/release/codewaymark-mcp.exe).Path
+$pg = docker image inspect --format '{{.Id}}' postgres:18
+$redis = 'sha256:d5ac52db24d4e70566fe9944f22cf5bdc2bc739b05c0f426335161ea6c23f3b3'
+& $py -B -X utf8 -W error::ResourceWarning -m unittest discover -s experiments -p 'test_*35.py' -v
+$run = "target/delivery-$([guid]::NewGuid().ToString('N'))"
+& $py -B -X utf8 experiments/verify_delivery35.py $env:CODEWAYMARK_MCP $pg $redis --project $run --output "$run.json"
+```
+
+The last command runs the SQL fixture checks as well as the end-to-end replay. Omit `--project` for a temporary MCP copy. Use the report only after exit code zero. A timeout fails the experiment with an unknown outcome. No user database or existing consumer group is required.
+
+### Results on Windows
+
+The 23 focused Python tests passed in 13.534 seconds with no skips. Two live runs with PostgreSQL 18.4 and Redis 8.10.2 took 53.043 and 44.680 seconds including setup, cleanup and stdio inspection. The first overlapped other checks. The counts matched.
+
+| Check | Result |
+|---|---|
+| Shared sender database, separate receiver | 11 publications, 15 deliveries, 15 handler starts, 8 accepted operations, 9 relay attempts. Each side recorded exactly 8 effects. One conflicting payload rejected per side. Zero pending and zero lag. |
+| Recovery within 120 seconds | Worker killed before and after commit, dropped ACK packet, discarded ACK response, PostgreSQL restart and repeated outbox delivery. The longest recovery after readiness took 1.965 seconds. SQL restart readiness took 0.888 and 1.288 seconds separately. A deliberately blocked query was cancelled after about one second. |
+| Negative controls, effects per key | Separate sender databases gave 2 sender effects and 1 receiver effect. Expired keys still suppressed repeats until deleted. Removing the sender key gave 2 and 1. Removing the receiver key as well gave 2 and 2. |
+| Live MCP including controls | 34 OTLP spans from 15 sends, 15 initial reads and 4 claims. All 19 directed links and locations matched. The wrong revision was rejected. A second connected MCP reader returned 53 rows and matched all 34 sites to current source cards with `compare_static`. |
+
+These are controlled fault injections. The driver drops a serialized ACK locally or kills the reader before it reads the broker response. It replays one pending outbox row at a time. PostgreSQL commits are checked by fresh SQL reads. The OTLP export measures Redis call sites and links only. The driver does not test a production relay, power loss, a network partition or an OpenTelemetry collector.
+
 ## Stage 14
 
 The [observation guide](observations.md) covers the journal, scope of each measurement and the Redis attempt identifier. Run the following commands in PowerShell after building the release server and Roslyn adapter. Use Python 3.11+ with debugpy installed. The .NET replays require Windows, .NET 10, a local netcoredbg installation and the corresponding test dependencies. R07 expects a local QwenShoggoth Git checkout with revision `fceb8ee397c0bf8beb7d45823539c52296b85a4f` and its packages in the NuGet cache. Redis requires a running Docker engine and the full SHA-256 ID of an existing local Redis image.
