@@ -111,7 +111,11 @@ def replay(binary, root, query, runs, roslyn, out):
         saved = json.loads(path.with_suffix(".json").read_bytes())
         md = path.read_text(encoding="utf-8")
         assert len(rows) == page["total"] and not saved["stale"]
-        assert ("observations" in saved) == ("## Видели в запуске" in md) == bool(request)
+        assert ("observations" in saved) == bool(request)
+        assert ("## Видели в запуске" in md) == any(
+            r["kind"] == "observed_queue" for r in saved.get("observations", []))
+        assert ("## Неподтверждённые наблюдения" in md) == any(
+            r["kind"] == "observation_gap" for r in saved.get("observations", []))
         assert all(row["provenance"] != "observed" for row in saved["rows"])
         for hit in saved.get("observations", []):
             assert any(r["kind"] == hit["kind"] and r["data"] == hit["data"] for r in rows)

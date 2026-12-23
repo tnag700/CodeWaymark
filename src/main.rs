@@ -276,7 +276,7 @@ impl CodeWaymark {
     }
 
     #[tool(
-        description = "Build and watch a bounded scenario from file + symbol. Use include_inferred for transfers and include_outcomes for ordered return rules, coverage gaps, return receivers and exception handlers. With include_outcomes=true, set behavior_version=2 for ordered return and throw decisions, unknown continuations and separate analysis and observation gaps. Use action.name in v2 to explain control and data sources of a C# or Python call. Optional action.line and action.column select an exact one-based UTF-16 position. Version 1 (default) retains legacy rules. A v2 DAP stop confirms a return site only. Optional observations binds a local DAP test export to Python or C# returns, or to C# queue deliveries with target=queue and include_inferred. For acknowledged broker messages across sessions supply the trusted batch_id. For a tested queue leader change also supply failover with the expected broker, queue, group and leader IDs. For Python broker tests supply broker and batch_id with target=recovery for five partition and recovery stops or target=redelivery for three stops across two processes after virtual host loss. Saves Markdown and JSON in .codewaymark/scenarios. Never starts a debugger or runs tests."
+        description = "Build and watch a bounded scenario from file + symbol. Use include_inferred for transfers and include_outcomes for ordered return rules, coverage gaps, return receivers and exception handlers. With include_outcomes=true, set behavior_version=2 for ordered return and throw decisions, unknown continuations and separate analysis and observation gaps. Use action.name in v2 to explain control and data sources of a C# or Python call. Optional action.line and action.column select an exact one-based UTF-16 position. Version 1 (default) retains legacy rules. A v2 DAP stop confirms a return site only. Verified v2 sites persist for 30 days by claim version and build. Omit observations to reuse compatible facts, or use observation_history to inspect earlier runs. For Redis OTLP correlation supply queueEvent.otlp and matching resourceSpans with codewaymark.attempt.id and a receive-to-send link (redis.v1). Optional observations binds a local DAP test export to Python or C# returns, or to C# queue deliveries with target=queue and include_inferred. For acknowledged broker messages across sessions supply the trusted batch_id. For a tested queue leader change also supply failover with the expected broker, queue, group and leader IDs. For Python broker tests supply broker and batch_id with target=recovery for five partition and recovery stops or target=redelivery for three stops across two processes after virtual host loss. Saves Markdown and JSON in .codewaymark/scenarios. Never starts a debugger or runs tests."
     )]
     async fn build_flow(
         &self,
@@ -758,6 +758,20 @@ impl CodeWaymark {
         })
         .await
         .map_err(|e| e.to_string())?
+    }
+
+    #[tool(
+        description = "List normalized v2 return-site observations across claim versions, including conflicts. Local only. No indexing, debugger or export required. Retained for 30 days. Use prune for expired records or clear for selected records only if explicitly asked to delete them."
+    )]
+    async fn observation_history(
+        &self,
+        Parameters(input): Parameters<flows::observed::history::HistoryQuery>,
+    ) -> Result<CallToolResult, String> {
+        validate_root(&input.project_path)?;
+        tokio::task::spawn_blocking(move || input.execute().map(CallToolResult::structured))
+            .await
+            .map_err(|e| e.to_string())?
+            .map_err(|e| e.to_string())
     }
 
     #[tool(

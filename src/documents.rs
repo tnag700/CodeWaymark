@@ -204,6 +204,10 @@ fn manual_document_does_not_block_publication_of_other_scenarios() -> Result<()>
 
 #[derive(Clone, Serialize, Deserialize)]
 struct Spec {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    history: Option<observed::history::Selection>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    expires_at: Option<i64>,
     query: ScenarioQuery,
     cards: BTreeMap<String, Option<String>>,
     transfers: Option<String>,
@@ -325,6 +329,23 @@ fn registry(root: &Path) -> Result<(File, Registry)> {
         Registry::default()
     };
     Ok((lock, specs))
+}
+
+pub(super) fn invalidate_history(root: &Path) -> Result<File> {
+    let (guard, mut registry) = registry(root)?;
+    let mut dirty = false;
+    for spec in registry
+        .documents
+        .values_mut()
+        .filter(|s| s.expires_at.is_some())
+    {
+        spec.pending = true;
+        dirty = true;
+    }
+    if dirty {
+        registry.save(root)?;
+    }
+    Ok(guard)
 }
 
 fn transfers(q: &ScenarioQuery, files: &Paths) -> Result<Option<String>> {
@@ -575,12 +596,31 @@ fn append_redelivery(md: &mut String, data: &Value) {
     }
 }
 
+const QUEUE_EVIDENCE: &str = "Для подтверждения доставки нужны остановки у отправителя и получателя и квитанции с одинаковыми идентификаторами очереди и сообщения.\n";
+
 fn append_observations(md: &mut String, runs: &[Value]) {
+    let (gaps, hits): (Vec<_>, Vec<_>) = runs
+        .iter()
+        .partition(|run| run["kind"] == "observation_gap");
+    if !hits.is_empty() {
+        append_hits(md, &hits);
+    }
+    if !gaps.is_empty() {
+        md.push_str("\n## Неподтверждённые наблюдения\n");
+        if hits.is_empty() && gaps[0]["data"]["target"] == "queue" {
+            md.push('\n');
+            md.push_str(QUEUE_EVIDENCE);
+        }
+        observation_rows(md, &gaps);
+    }
+}
+
+fn append_hits(md: &mut String, runs: &[&Value]) {
     md.push_str("\n## Видели в запуске\n\nНаблюдения относятся только к указанным тестам. ");
     match runs.first().and_then(|run| run["data"]["target"].as_str()) {
         Some("redelivery") => md.push_str("Доверенный экспортёр проверяет отказ виртуального хоста и состояние базы. Этот опыт не гарантирует однократное применение произвольных операций.\n"),
         Some("recovery") => md.push_str("Для проверки восстановления нужны пять остановок одного процесса с данными о кластере и операциях приложения.\n"),
-        Some("queue") => md.push_str("Для подтверждения доставки нужны остановки у отправителя и получателя и квитанции с одинаковыми идентификаторами очереди и сообщения.\n"),
+        Some("queue") => md.push_str(QUEUE_EVIDENCE),
         _ if runs.first().is_some_and(|r|r["data"]["basis"]=="site_reached") => md.push_str(
             "Остановка подтверждает позицию инструкции возврата. Результат её выполнения не измерялся.\n",
         ),
@@ -591,10 +631,21 @@ fn append_observations(md: &mut String, runs: &[Value]) {
     observation_rows(md, runs);
 }
 
-fn observation_rows(md: &mut String, runs: &[Value]) {
+fn observation_rows(md: &mut String, runs: &[&Value]) {
     use std::fmt::Write;
     for run in runs {
         let data = &run["data"];
+        if run["kind"] == "observation_gap"
+            && data["target"] == "queue"
+            && data.get("scope").is_none()
+        {
+            let _ = writeln!(
+                md,
+                "\n- Данные очереди · доставка не подтверждена ({}).",
+                display(run["label"].as_str().unwrap_or_default())
+            );
+            continue;
+        }
         let build = data["build"]
             .as_str()
             .map_or_else(|| "не совпадает".to_owned(), |id| format!("`{id}`"));
@@ -605,6 +656,15 @@ fn observation_rows(md: &mut String, runs: &[Value]) {
             data["revision"].as_str().unwrap_or_default()
         );
         let label = display(run["label"].as_str().unwrap_or_default());
+        if data["otlp"]["contract"] == "redis.v1" {
+            let _ = write!(
+                md,
+                "OTLP · попытка `{}` · связь `{}` → `{}` · ",
+                data["otlp"]["attempt"].as_str().unwrap_or_default(),
+                data["otlp"]["from_span"].as_str().unwrap_or_default(),
+                data["otlp"]["to_span"].as_str().unwrap_or_default()
+            );
+        }
         if let Some(project) = data["project"].as_str() {
             let _ = write!(md, "проект `{}` · ", display(project));
         }
@@ -670,6 +730,9 @@ fn observation_rows(md: &mut String, runs: &[Value]) {
                 display(run["file"].as_str().unwrap_or_default()),
                 run["line"]
             );
+            if data["basis"] == "site_reached" {
+                md.push_str("  Отладчик достиг инструкции. Брокер и хранилище не измерялись.\n");
+            }
         } else {
             let _ = writeln!(md, "ветвь не подтверждена ({label}).");
         }
@@ -685,6 +748,7 @@ fn write_doc(
 ) -> Result<()> {
     spec.stale = data.is_none();
     let Document {
+        history,
         rows,
         mut files,
         incomplete: partial,
@@ -730,27 +794,19 @@ fn write_doc(
             )
         )
     });
+    spec.expires_at = observations
+        .iter()
+        .filter_map(|row| row["data"]["expires_at"].as_i64())
+        .min();
     let mut body = content(&spec.query, &rows, partial, spec.stale);
     let mut output =
         serde_json::json!({"rows":rows,"incomplete":partial,"stale":spec.stale,"cards":spec.cards});
     if spec.query.behavior_version == Some(2) {
         output["behavior_version"] = Value::from(2);
         output["incomplete_reasons"] = serde_json::to_value(reasons)?;
-        let (gaps, hits): (Vec<_>, Vec<_>) = observations
-            .iter()
-            .cloned()
-            .partition(|run| run["kind"] == "observation_gap");
-        if !hits.is_empty() {
-            append_observations(&mut body, &hits);
-        }
-        if !gaps.is_empty() {
-            body.push_str("\n## Неподтверждённые наблюдения\n");
-            observation_rows(&mut body, &gaps);
-        }
-    } else if !observations.is_empty() {
-        append_observations(&mut body, &observations);
     }
     if !observations.is_empty() {
+        append_observations(&mut body, &observations);
         output["observations"] = Value::Array(observations);
     }
     if spec.stale {
@@ -784,6 +840,11 @@ fn write_doc(
         {
             return Err("Состав компиляции изменился перед публикацией.".into());
         }
+    }
+    // A failed publication remains pending. Its retry can recover the committed
+    // facts without reopening the caller's export.
+    if let Some(batch) = history {
+        batch.commit()?;
     }
     let next = publication::write(root, key, spec.active.as_ref(), body.as_bytes(), &bytes)?;
     if index.generation != architecture::Index::load(root)?.generation {
@@ -850,7 +911,12 @@ pub(crate) fn build(mut q: ScenarioQuery) -> Result<Value> {
             break;
         }
     }
-    let (mut page, doc) = scenarios::build(&q, format!("{DIR}/{key}.md"))?;
+    let mut selection = registry
+        .documents
+        .get(&key)
+        .and_then(|spec| spec.history.clone());
+    let (mut page, doc) =
+        scenarios::scenario(&q, Some(format!("{DIR}/{key}.md")), selection.as_ref())?;
     // A second process can read the index but cannot query its Roslyn
     // worker. A transient transport gap must not replace the owner's proof.
     if let Some(action) = &q.prepared
@@ -863,6 +929,9 @@ pub(crate) fn build(mut q: ScenarioQuery) -> Result<Value> {
     {
         page["document"] = Value::Null;
         return Ok(page);
+    }
+    if doc.history.is_some() {
+        selection = q.observations.as_ref().map(|request| request.selection());
     }
     q.observations = None;
     // As with observations, the editor's optimistic check applies only
@@ -880,6 +949,8 @@ pub(crate) fn build(mut q: ScenarioQuery) -> Result<Value> {
         .documents
         .entry(key.clone())
         .or_insert_with(|| Spec {
+            history: None,
+            expires_at: None,
             query: q.clone(),
             cards: BTreeMap::new(),
             transfers: None,
@@ -888,6 +959,7 @@ pub(crate) fn build(mut q: ScenarioQuery) -> Result<Value> {
             active: None,
             pending: true,
         });
+    spec.history = selection;
     spec.query = q;
     spec.pending = true;
     registry.save(&root)?;
@@ -903,7 +975,7 @@ fn rebuild(root: &Path, key: &str, spec: &mut Spec, index: &architecture::Index)
     let line = spec.binding.as_ref().and_then(|b| b.resolve(&spec.query));
     let doc = if let Some(line) = line {
         spec.query.line = Some(line);
-        Some(scenarios::document(&spec.query)?)
+        Some(scenarios::scenario(&spec.query, None, spec.history.as_ref())?.1)
     } else {
         None
     };
@@ -923,7 +995,11 @@ pub(super) fn refresh(
     let (lock, mut registry) = registry(root)?;
     let affected = registry.affected(touched, first);
     let mut work = Paths::new();
+    let now = observed::history::clock()?;
     for (key, spec) in &mut registry.documents {
+        if spec.expires_at.is_some_and(|deadline| deadline <= now) {
+            spec.pending = true;
+        }
         if !first && touched.is_empty() && !spec.pending {
             continue;
         }

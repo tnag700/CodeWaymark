@@ -3,6 +3,10 @@ use super::*;
 use rmcp::schemars;
 use std::num::NonZeroU32;
 
+#[path = "observations/correlation.rs"]
+mod correlation;
+#[path = "observations/history.rs"]
+pub(crate) mod history;
 #[path = "observations/queue.rs"]
 mod queue;
 #[path = "observations/recovery.rs"]
@@ -28,6 +32,8 @@ mod workspace_tests;
 #[derive(Clone, Deserialize, Serialize, schemars::JsonSchema)]
 pub(crate) struct ExecutionQuery {
     /// Project-relative codewaymarkObservations JSON or JSONL from a trusted test runner.
+    /// Redis v1 uses resourceSpans with codewaymark.attempt.id and queueEvent.otlp.
+    /// The receive span must link to the matching send span. See docs/observations.md.
     trace_file: String,
     /// Full expected Git HEAD, or independently checked revision for a disposable export.
     revision: String,
@@ -57,6 +63,13 @@ enum Target {
 }
 
 impl ExecutionQuery {
+    pub(crate) fn selection(&self) -> history::Selection {
+        history::Selection {
+            build: self.build_id.to_ascii_lowercase(),
+            revision: self.revision.to_ascii_lowercase(),
+        }
+    }
+
     pub(crate) fn validate(&self, inferred: bool) -> std::result::Result<(), String> {
         if !hex(&self.build_id, 64) || !(hex(&self.revision, 40) || hex(&self.revision, 64)) {
             return Err("Для наблюдений нужны полная revision и SHA-256 сборки в build_id.".into());
@@ -102,6 +115,8 @@ impl ExecutionQuery {
 pub(super) struct Capture {
     revision: String,
     session_id: String,
+    test_id: Option<String>,
+    attempt_id: Option<String>,
     process_id: NonZeroU32,
     build_id: String,
     project: Option<String>,
@@ -190,6 +205,18 @@ impl Capture {
         request: &ExecutionQuery,
         project_hash: Option<&str>,
     ) -> std::result::Result<(), &'static str> {
+        self.check_identity(request, project_hash)?;
+        if self.test_passed != true {
+            return Err("нет успешной проверки теста");
+        }
+        Ok(())
+    }
+
+    fn check_identity(
+        &self,
+        request: &ExecutionQuery,
+        project_hash: Option<&str>,
+    ) -> std::result::Result<(), &'static str> {
         if !self.build_id.eq_ignore_ascii_case(&request.build_id) {
             return Err("другая сборка");
         }
@@ -198,9 +225,6 @@ impl Capture {
         }
         if request.failover.as_ref().is_some_and(|f| !f.ordered(self)) {
             return Err("после смены лидера снова указан прежний лидер");
-        }
-        if self.test_passed != true {
-            return Err("нет успешной проверки теста");
         }
         if self.project != request.project
             || self.project_sha256.as_deref() != project_hash
@@ -388,20 +412,41 @@ pub(crate) fn outcomes(
     root: &Path,
     request: &ExecutionQuery,
     rows: &[Row],
-) -> std::result::Result<Report, String> {
+) -> std::result::Result<(Report, Option<history::Batch>), String> {
     let mut runs = Vec::new();
-    read_spans(
+    let mut parsed = Report::default();
+    let spots = read_spans(
         root,
         &request.trace_file,
         &request.revision,
-        &mut Report::default(),
+        &mut parsed,
         &mut runs,
     )?;
     if !(1..=64).contains(&runs.len()) {
         return Err("Для сценария укажите от 1 до 64 запусков DAP.".into());
     }
     let clean = clean_sources(root, &request.revision)?;
-    link_runs(root, &clean, request, rows, &runs)
+    let mut report = link_runs(root, &clean, request, rows, &runs)?;
+    if request.target == Target::Queue {
+        correlation::apply(&spots, &runs, &mut report, parsed.incomplete);
+    }
+    let batch = if request.target == Target::Return {
+        let project_hash = request
+            .project
+            .as_deref()
+            .and_then(|p| workspace::manifest(root, &clean, p, &rows[0].file));
+        let evidence = Evidence {
+            root,
+            clean: &clean,
+            request,
+            rows,
+            project_hash,
+        };
+        history::stage(&evidence, &runs, &mut report).map_err(|e| e.to_string())?
+    } else {
+        None
+    };
+    Ok((report, batch))
 }
 
 fn link_runs(
@@ -517,6 +562,24 @@ impl Evidence<'_> {
             row.data["project"] = json!(request.project);
             row.data["project_sha256"] = json!(hash);
         }
+        if matches!(
+            row.kind.as_str(),
+            "observed_queue" | "observed_recovery" | "observed_redelivery"
+        ) {
+            let broker = if row.data["acknowledged"] == true || row.kind == "observed_redelivery" {
+                "acknowledged"
+            } else if row.kind == "observed_recovery" {
+                "recovery_observed"
+            } else {
+                "not_measured"
+            };
+            let storage = if row.kind == "observed_redelivery" {
+                "commit_observed"
+            } else {
+                "not_measured"
+            };
+            row.data["signals"] = json!({"test":"passed","debugger":"site_reached","broker":broker,"storage":storage});
+        }
         result.rows.push(row);
     }
 }
@@ -525,6 +588,11 @@ impl Capture {
     pub(super) fn validate(&self, revision: &str) -> std::result::Result<usize, String> {
         if !self.revision.eq_ignore_ascii_case(revision)
             || self.session_id.trim().is_empty()
+            || self
+                .test_id
+                .iter()
+                .chain(&self.attempt_id)
+                .any(|s| s.trim().is_empty())
             || self.build_id.trim().is_empty()
         {
             return Err("Проверьте revision, sessionId и buildId снимка".into());
@@ -644,13 +712,20 @@ pub(super) fn append(
                 capture.project_sha256.as_deref(),
             )
         };
-        for stop in capture.stops {
+        for stop in &capture.stops {
             for (i, frame) in stop.stack_frames.iter().enumerate() {
+                if !capture.same_source(&stop.metadata)
+                    || !capture.same_source(frame)
+                    || !capture.same_source(&frame["source"])
+                {
+                    skipped = true;
+                    continue;
+                }
                 let Some((file, line)) = position(frame) else {
                     skipped = true;
                     continue;
                 };
-                let data = frame_data(&scope, &stop, i, frame);
+                let data = frame_data(&scope, stop, i, frame);
                 report.rows.push(
                     Row::new("dap_frame", &file, line, "DAP".into(), "observed", 0).data(data),
                 );

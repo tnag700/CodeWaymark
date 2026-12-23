@@ -3,7 +3,7 @@ use super::*;
 #[path = "observations.rs"]
 mod observations;
 use crate::report::{Report, Row};
-pub(crate) use observations::{ExecutionQuery, outcomes};
+pub(crate) use observations::{ExecutionQuery, history, outcomes};
 use serde_json::{Value, json};
 use std::io::Read;
 
@@ -55,6 +55,7 @@ fn key(trace: &str, span: &str) -> Option<String> {
 struct Spot {
     file: String,
     line: u32,
+    attempt: Option<String>,
     refs: Vec<(&'static str, Option<String>)>,
     resource: usize,
     interval: Option<(u64, u64)>,
@@ -185,6 +186,10 @@ fn parse(root: &Path, span: &Value) -> Option<(String, Spot)> {
         Spot {
             file,
             line,
+            attempt: attribute(span, &["codewaymark.attempt.id"])
+                .and_then(|v| v["stringValue"].as_str())
+                .filter(|id| hex(id, 32))
+                .map(str::to_owned),
             refs,
             resource: 0,
             interval: interval(span),

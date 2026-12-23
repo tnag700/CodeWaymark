@@ -97,11 +97,18 @@ def verify(binary, root):
         assert [r["kind"] for r in saved["observations"]] == ["observation_gap"] * 2
         assert saved["observations"][1]["data"]["build"] is None
         assert md.count("не подтверждена") == 2
+        assert "## Видели в запуске" not in md and "## Неподтверждённые наблюдения" in md
         if options.get("behavior_version") == 2:
-            assert "## Видели в запуске" not in md
             assert {r["label"] for r in saved["observations"]} == set(saved["incomplete_reasons"]["observations"])
         for text in (md, json.dumps(saved), json.dumps(rejected)):
             assert "observed_outcome" not in text and "private-canary" not in text and "f" * 64 not in text
+        if options.get("behavior_version") == 2:
+            _, md, restored = build(**options)
+            assert "## Видели в запуске" in md and not restored["incomplete"]
+            assert restored["rows"] == static["rows"]
+            assert sorted(restored["observations"], key=lambda row: row["line"]) == runs
+            cleared = call("observation_history", project_path=str(root), operation="clear")
+            assert cleared["deleted"] == 2
         _, md, reset = build(**options)
         assert "Видели в запуске" not in md and reset == static
         return dict(document=page["document"], observations=runs, rejected=2)

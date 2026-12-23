@@ -9,6 +9,7 @@ pub(crate) use rules::{action_text, tail_text};
 type Answer<T> = std::result::Result<T, String>;
 #[derive(Default)]
 pub(crate) struct Document {
+    pub history: Option<observed::history::Batch>,
     pub rows: Vec<Value>,
     pub files: Paths,
     pub incomplete: bool,
@@ -97,7 +98,7 @@ pub(crate) struct ScenarioQuery {
     pub action: Option<actions::Selector>,
     #[serde(skip)]
     pub prepared: Option<actions::Prepared>,
-    /// Explicit local DAP export for this request only. Requires include_outcomes.
+    /// Import a local DAP export. V2 stores normalized verified return sites, never the export path.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub observations: Option<observed::ExecutionQuery>,
     /// Include tests. Defaults to false.
@@ -253,15 +254,21 @@ pub(crate) fn inferred_key(q: &ScenarioQuery, deps: &Paths) -> Answer<String> {
     ))
 }
 
+#[cfg(test)]
 pub(crate) fn build(q: &ScenarioQuery, document: String) -> Answer<(Value, Document)> {
-    scenario(q, Some(document))
+    scenario(q, Some(document), None)
 }
 
+#[cfg(test)]
 pub(crate) fn document(q: &ScenarioQuery) -> Answer<Document> {
-    Ok(scenario(q, None)?.1)
+    Ok(scenario(q, None, None)?.1)
 }
 
-fn scenario(q: &ScenarioQuery, document: Option<String>) -> Answer<(Value, Document)> {
+pub(crate) fn scenario(
+    q: &ScenarioQuery,
+    document: Option<String>,
+    selection: Option<&observed::history::Selection>,
+) -> Answer<(Value, Document)> {
     q.validate()?;
     let root = &q.project_path;
     let tests = q.include_tests.unwrap_or(false);
@@ -332,12 +339,23 @@ fn scenario(q: &ScenarioQuery, document: Option<String>) -> Answer<(Value, Docum
         registrations: inferred && !graph.registrations_ready,
     };
     let mut reasons = IncompleteReasons::from_analysis(&report);
-    // Never import a trace during a background rebuild. Evidence is a snapshot,
-    // separate from the static walk and its dependency set.
-    if document.is_some()
-        && let Some(request) = &q.observations
-    {
-        let observations = observed::outcomes(root, request, &report.rows)?;
+    // An explicit import shows exactly this batch, including any gaps.
+    // Rebuilds can only consult the journal, never a previously supplied export.
+    let (observations, history) =
+        if let Some(request) = q.observations.as_ref().filter(|_| document.is_some()) {
+            observed::outcomes(root, request, &report.rows)?
+        } else if flow.decisions
+            && let Some(selection) = selection
+        {
+            (
+                observed::history::compatible(root, &report.rows, selection)
+                    .map_err(|e| e.to_string())?,
+                None,
+            )
+        } else {
+            (Report::default(), None)
+        };
+    if !observations.rows.is_empty() || observations.incomplete {
         report.incomplete |= observations.incomplete;
         if observations.incomplete {
             reasons.observations.extend(
@@ -355,6 +373,7 @@ fn scenario(q: &ScenarioQuery, document: Option<String>) -> Answer<(Value, Docum
         report.rows.extend(observations.rows);
     }
     let doc = Document {
+        history,
         rows,
         files,
         incomplete: report.incomplete,

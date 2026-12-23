@@ -53,10 +53,13 @@ def replay(binary, root, queries, roslyn):
         md = path.read_text(encoding="utf-8")
         assert len(rows) == page["total"] and not saved["stale"]
         assert page["incomplete"] == saved["incomplete"]
-        assert ("## Видели в запуске" in md) == bool(query)
+        observed = any(r["kind"] != "observation_gap" for r in saved.get("observations", []))
+        assert ("## Видели в запуске" in md) == observed
+        assert ("## Неподтверждённые наблюдения" in md) == any(
+            r["kind"] == "observation_gap" for r in saved.get("observations", []))
         if query:
             assert ("квитанции" in md) == (symbol == "Post")
-            assert ("Остановка на строке возврата" in md) == (symbol == "Check")
+            assert ("Остановка на строке возврата" in md) == (symbol == "Check" and observed)
         assert ("observations" in saved) == bool(query)
         for obs in saved.get("observations", []):
             assert any(row["data"] == obs["data"] and row["kind"] == obs["kind"] for row in rows)

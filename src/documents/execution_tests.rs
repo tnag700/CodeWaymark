@@ -107,6 +107,8 @@ fn queue_document_explains_receipts_even_when_the_link_is_missing() {
     );
     assert!(md.contains("квитанции"));
     assert!(md.contains("доставка не подтверждена"));
+    assert!(md.contains("## Неподтверждённые наблюдения"));
+    assert!(!md.contains("## Видели в запуске"));
     assert!(!md.contains("возврата"));
 }
 
@@ -165,6 +167,109 @@ fn decision_runs(code: &str, mut runs: Vec<Value>) -> Result<(Value, String, Val
     assert_eq!(page["incomplete_reasons"], saved["incomplete_reasons"]);
     assert_eq!(page["incomplete"], saved["incomplete"]);
     Ok((page, fs::read_to_string(path)?, saved))
+}
+
+#[test]
+fn history34_rebuild_without_export_preserves_only_compatible_sites() -> Result<()> {
+    let temp = tempfile::tempdir()?;
+    let root = temp.path();
+    let mut engine = setup(root)?;
+    export(root, &[run(1, 3), run(2, 4)])?;
+    let mut args = query(root);
+    args["behavior_version"] = json!(2);
+    let request = |q: &Value| build(serde_json::from_value(q.clone())?);
+    let hits = |page: &Value| {
+        page["rows"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter(|row| row["kind"] == "observed_outcome")
+            .cloned()
+            .collect::<Vec<_>>()
+    };
+    let original = request(&args)?;
+    assert_eq!(hits(&original).len(), 2);
+    let imported = args.clone();
+    args.as_object_mut().unwrap().remove("observations");
+    fs::remove_file(root.join(TRACE))?;
+    let restored = request(&args)?;
+    assert_eq!(hits(&restored).len(), 2);
+    assert_eq!(hits(&restored), hits(&original));
+    let db = root.join(".codewaymark/observations.db");
+    assert!(db.is_file());
+    assert!(!String::from_utf8_lossy(&fs::read(db)?).contains("private-"));
+    export(root, &[run(1, 3), run(2, 4)])?;
+    request(&imported)?;
+    assert_eq!(hits(&request(&args)?).len(), 2);
+    fs::write(root.join("rules.py"), SOURCE.replace("n <= 0", "n < 0"))?;
+    engine.refresh(root, &Paths::from(["rules.py".into()]))?;
+    assert!(hits(&request(&args)?).is_empty());
+    let stale = request(&imported)?;
+    assert!(hits(&stale).is_empty());
+    assert!(
+        stale["incomplete_reasons"]["observations"]
+            .as_array()
+            .is_some_and(|a| !a.is_empty())
+    );
+    assert!(
+        !fs::read_to_string(root.join(stale["document"].as_str().unwrap()))?
+            .contains("## Видели в запуске")
+    );
+    Ok(())
+}
+
+#[test]
+fn history34_excludes_other_builds_and_quarantines_contradictory_test_receipts() -> Result<()> {
+    let temp = tempfile::tempdir()?;
+    let root = temp.path();
+    let mut engine = setup(root)?;
+    let mut args = query(root);
+    args["behavior_version"] = json!(2);
+    let mut plain = args.clone();
+    plain.as_object_mut().unwrap().remove("observations");
+    let request = |v: &Value| build(serde_json::from_value(v.clone())?);
+    let mut event = run(1, 3);
+    for build_id in [digest(b"build"), digest(b"other")] {
+        event["buildId"] = json!(build_id);
+        args["observations"]["build_id"] = json!(build_id);
+        export(root, &[event.clone()])?;
+        request(&args)?;
+    }
+    let restored = request(&plain)?;
+    let mut hits = restored["rows"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|r| r["kind"] == "observed_outcome");
+    assert_eq!(hits.next().unwrap()["data"]["build"], digest(b"other"));
+    assert!(hits.next().is_none());
+    event["testPassed"] = json!(false);
+    export(root, &[event])?;
+    let conflict = request(&args)?;
+    for page in [conflict, request(&plain)?] {
+        assert!(page["incomplete"].as_bool().unwrap());
+        assert!(
+            page["rows"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .any(|r| r["kind"] == "observation_gap" && r["data"]["conflict"] == true)
+        );
+        assert!(
+            !page["rows"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .any(|r| r["kind"] == "observed_outcome")
+        );
+    }
+    let clear: observed::history::HistoryQuery =
+        serde_json::from_value(json!({"project_path":root,"operation":"clear"}))?;
+    assert_eq!(clear.execute()?["deleted"], 2);
+    engine.refresh_documents(root, &Paths::new(), false);
+    let body = fs::read_to_string(root.join(restored["document"].as_str().unwrap()))?;
+    assert!(!body.contains("## Видели в запуске") && !body.contains("конфликт наблюдений"));
+    Ok(())
 }
 
 #[test]
@@ -435,6 +540,8 @@ fn rejects_moved_wrong_build_and_unreliable_stops_without_confirming_a_branch() 
     }
     assert_eq!(md.matches("сборка не совпадает").count(), 2);
     assert_eq!(md.matches("ветвь не подтверждена").count(), invalid.len());
+    assert!(md.contains("## Неподтверждённые наблюдения"));
+    assert!(!md.contains("## Видели в запуске"));
     Ok(())
 }
 
