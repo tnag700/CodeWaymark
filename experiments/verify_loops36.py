@@ -73,6 +73,27 @@ SOURCE = "static class Loops {\n" + COUNT + INVERTED + """    static int Outer(b
         }
         return 2;
     }
+    static int EachList(bool stop, System.Collections.Generic.List<int> items) {
+        if (stop) return -1;
+        int total = 0;
+        foreach (var item in items) total += item;
+        return total;
+    }
+    static int UserFinally(bool stop, int[] items) {
+        if (stop) return -1;
+        foreach (var item in items) {
+            try { if (item == 0) break; }
+            finally { System.GC.KeepAlive(item); }
+        }
+        return 2;
+    }
+    static int WithResource(bool stop, int[] items, System.IDisposable resource) {
+        if (stop) return -1;
+        foreach (var item in items) {
+            using (resource) { if (item == 0) break; }
+        }
+        return 2;
+    }
     static int FromInner(bool stop, int n, int m) {
         while (n-- > 0) {
             while (m-- > 0) {
@@ -142,7 +163,10 @@ def run(binary):
                 check(client, "BackPath", "return", gap="nested_loop"),
                 check(client, "Protected", "return", gap="finally"),
                 check(client, "Skip", "return", "stop"),
-                check(client, "Each", "return", gap="finally"),
+                check(client, "Each", "return", "stop"),
+                check(client, "EachList", "return", "stop"),
+                check(client, "UserFinally", "return", gap="finally"),
+                check(client, "WithResource", "return", gap="finally"),
                 check(client, "FromInner", "return", "stop", scope="iteration"),
                 check(client, "CanReach", "return", gap="nested_loop"),
             ]

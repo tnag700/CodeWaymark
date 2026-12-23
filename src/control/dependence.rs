@@ -5,6 +5,8 @@ use serde::Deserialize;
 use serde_json::{Value, json};
 use std::collections::{BTreeMap, BTreeSet};
 
+mod disposal;
+
 type Span = [u32; 2];
 type Id = u32;
 type Check<T> = Result<T, &'static str>;
@@ -14,6 +16,7 @@ struct Operation {
     kind: Option<String>,
     name: Option<String>,
     symbol: Option<String>,
+    symbol_id: Option<String>,
     span: Span,
     name_span: Option<Span>,
     loop_span: Option<Span>,
@@ -53,6 +56,7 @@ struct Edge {
 #[derive(Deserialize)]
 struct Block {
     id: Id,
+    region: Option<Id>,
     kind: String,
     reachable: Option<bool>,
     #[serde(default)]
@@ -99,6 +103,7 @@ impl Block {
 
 struct Graph<'a> {
     blocks: BTreeMap<Id, &'a Block>,
+    regions: Vec<disposal::Region>,
     action: Id,
     header: Option<Id>,
 }
@@ -207,6 +212,12 @@ fn analyze(cfg: &Value, source: &str, action: &str, offset: usize) -> Check<Valu
     };
     let graph = Graph {
         blocks: blocks.iter().map(|b| (b.id, b)).collect(),
+        regions: cfg
+            .get("regions")
+            .map(Vec::deserialize)
+            .transpose()
+            .map_err(|_| "invalid_cfg")?
+            .unwrap_or_default(),
         action: site.id,
         header,
     };
@@ -425,6 +436,9 @@ impl Graph<'_> {
     }
 
     fn follow(&self, from: &Block, edge: &Edge, proof: &mut Proof) -> Check<Paths> {
+        if !edge.finally.is_empty() {
+            return Err("finally");
+        }
         match Self::successor(from, edge)? {
             Some(id) => self.paths(id, proof),
             None => Ok(Paths::None),
@@ -450,6 +464,11 @@ impl Graph<'_> {
                 _ => return Err("invalid_cfg"),
             }
             for edge in block.edges() {
+                for &cleanup in &edge.finally {
+                    if !self.enumerator_disposal(cleanup, block.id) {
+                        return Err("finally");
+                    }
+                }
                 if let Some(next) = Self::successor(block, edge)? {
                     pending.push(next);
                 }
@@ -459,9 +478,6 @@ impl Graph<'_> {
     }
 
     fn successor(from: &Block, edge: &Edge) -> Check<Option<Id>> {
-        if !edge.finally.is_empty() {
-            return Err("finally");
-        }
         match edge.kind.as_str() {
             "Regular" | "Return" => edge.to.map(Some).ok_or("missing_edge"),
             // Handler and finally regions have already been excluded. A
