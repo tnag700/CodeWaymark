@@ -36,6 +36,12 @@ def remaining(deadline):
     return seconds
 
 
+def check_link(source, observed):
+    link = {key: source[key] for key in ("traceId", "spanId")}
+    require(observed["traceId"] == source["traceId"] and observed.get("links") == [link],
+            "delivery did not link to its own publication")
+
+
 def client(broker):
     return redis.Redis(host="127.0.0.1", port=broker.port, decode_responses=True,
                        socket_timeout=5, socket_connect_timeout=5, retry=Retry(NoBackoff(), 0))
@@ -107,6 +113,7 @@ class Stand:
         self.sender, self.receiver = sender, receiver
         self.queue, self.group = broker.queue_id, broker.group_id
         self.spans = []
+        self.publications = {}
         self.counts = Counter()
         self.recovery = {}
         self.deadline = time.monotonic() + 120
@@ -118,6 +125,7 @@ class Stand:
                                                 payload=payload, trace=source["traceId"],
                                                 span=source["spanId"]))
         self.spans.append(source)
+        self.publications[entry] = source
         self.counts["published"] += 1
         return entry
 
@@ -133,6 +141,7 @@ class Stand:
             run = Attempt(worker, pipe, self.deadline)
             actual, observed = run.read("delivery")
             require(actual == entry, "worker took a different entry")
+            check_link(self.publications[entry], observed)
             self.spans.append(observed)
             self.counts["deliveries"] += 1
             pid, received = run.read("start")
@@ -156,6 +165,9 @@ class Stand:
         if outcome == "applied":
             run.read("open")
             run.resume()
+        self.acknowledge(run, outcome, lose_reply=lose_reply)
+
+    def acknowledge(self, run, outcome, *, lose_reply=False):
         require(run.read("result") == [outcome], "unexpected transaction outcome")
         if lose_reply:
             run.pipe.send("lose_reply")
@@ -188,19 +200,17 @@ class Stand:
                         time.sleep(.02)
                     self.verify([], [])
                 one.resume()
-                require(one.read("result") == ["applied"], "race winner did not commit")
-                one.resume()
-                one.read("ack")
-                one.finish()
-                self.counts["ack_replies"] += 1
+                self.acknowledge(one, "applied")
                 self.complete(two, "duplicate")
 
     def forward(self, expected="applied", *, database="postgres", drop_receipt=False):
         # The relay can only see committed outbox rows. Never hold a distributed transaction.
         with self.sender.connect(database) as source:
-            [(row_id, *event)] = source.execute(
-                "SELECT id, subscriber, operation, payload FROM outbox WHERE NOT sent"
+            rows = source.execute(
+                "SELECT id, subscriber, operation, payload FROM outbox WHERE NOT sent ORDER BY id"
             ).fetchall()
+            require(len(rows) == 1, "expected exactly one pending outbox row at this checkpoint")
+            row_id, *event = rows[0]
             self.counts["relay_attempts"] += 1
             with self.receiver.connect() as target:
                 outcome = apply(target, *event, receiver=True)
@@ -210,9 +220,10 @@ class Stand:
                                        (row_id,)).rowcount == 1, "missing relay receipt")
 
     def verify(self, sent, received, *, unsent=(), split=()):
+        sender = Counter()
         for database, events in (("postgres", sent), ("other", split)):
             with self.sender.connect(database) as conn:
-                check_effects(conn, database, events)
+                sender.update(check_effects(conn, database, events))
                 rows = conn.execute("SELECT subscriber, operation, payload, sent FROM outbox").fetchall()
                 expected = [(*event, True) for event in events]
                 for event in unsent if database == "postgres" else ():
@@ -220,8 +231,9 @@ class Stand:
                     expected.append((*event, False))
                 compare(database + " outbox", expected, rows)
         with self.receiver.connect() as conn:
-            check_effects(conn, "receiver", received)
+            receiver = check_effects(conn, "receiver", received)
         remaining(self.deadline)
+        return sender, receiver
 
     def settled(self):
         [group] = self.stream.xinfo_groups(self.queue)
@@ -229,41 +241,49 @@ class Stand:
                 and group["consumers"] == 2 and group["entries-read"] == self.counts["published"],
                 "incomplete stream")
         remaining(self.deadline)
+        return group["pending"]
 
 
 def check_effects(conn, role, events):
-    compare(role, events, conn.execute("SELECT subscriber, operation, payload FROM effects").fetchall())
+    effects = conn.execute("SELECT subscriber, operation, payload FROM effects").fetchall()
+    compare(role, events, effects)
     compare(role + " inbox", set(events), conn.execute(
-        "SELECT subscriber, operation, payload FROM inbox WHERE expires_at > now()"
+        "SELECT subscriber, operation, payload FROM inbox"
     ).fetchall())
+    require(conn.execute("SELECT count(*) FROM inbox WHERE expires_at <= now()").fetchone()[0] == 0,
+            "expired key still present at stable checkpoint")
+    return Counter(effects)
 
 
-def expire(pg, event):
+def expire(pg, event, *, receiver=False):
     with pg.connect() as conn:
-        with conn.transaction():
-            conn.execute("UPDATE inbox SET expires_at=now() - interval '1 second' "
-                         "WHERE subscriber=%s AND operation=%s", event[:2])
-            deleted = conn.execute("DELETE FROM inbox WHERE expires_at <= now() "
-                                   "RETURNING subscriber, operation, payload").fetchall()
-            compare("expired keys", [event], deleted)
+        conn.execute("UPDATE inbox SET expires_at=now() - interval '1 second' "
+                     "WHERE subscriber=%s AND operation=%s", event[:2])
+        expired = conn.execute("SELECT subscriber, operation, payload FROM inbox WHERE expires_at <= now()")
+        compare("expired keys", [event], expired.fetchall())
+        require(apply(conn, *event, receiver=receiver) == "duplicate", "key lost before retention cleanup")
+        deleted = conn.execute("DELETE FROM inbox WHERE expires_at <= now() "
+                               "RETURNING subscriber, operation, payload").fetchall()
+        compare("deleted keys", [event], deleted)
 
 
 def seconds(start):
     return round(time.monotonic() - start, 3)
 
 
-def recover(stand, case, accepted, event, *, claim=None, outcome="duplicate"):
-    start = time.monotonic()
+def recover(stand, case, accepted, event, *, start, claim=None, outcome="duplicate"):
     stand.deadline = start + 120
+    remaining(stand.deadline)
     if case == "outbox":
         stand.forward("duplicate")
     else:
         stand.deliver(event, outcome, claim=claim)
         stand.forward()
     accepted.append(event)
-    stand.verify(accepted, accepted)
-    stand.settled()
+    effects = stand.verify(accepted, accepted)
+    pending = stand.settled()
     stand.recovery[case] = seconds(start)
+    return effects, pending
 
 
 def crash(stand, accepted, case):
@@ -274,13 +294,16 @@ def crash(stand, accepted, case):
             worker.resume()
             require(worker.read("result") == ["applied"], "crash point missed")
         worker.finish(crash=True)
+    start = time.monotonic()
     stand.pending(entry, "A", 1)
     if case == "restart":
         with stand.sender.connect() as conn:
             old = conn.execute("SELECT pg_postmaster_start_time()").fetchone()
         start = time.monotonic()
         stand.sender.restart()
-        stand.recovery["sql_ready"] = seconds(start)
+        ready = time.monotonic()
+        stand.recovery["sql_ready"] = round(ready - start, 3)
+        start = ready
         with stand.sender.connect() as conn:
             require(old != conn.execute("SELECT pg_postmaster_start_time()").fetchone(),
                     "postmaster did not restart")
@@ -290,7 +313,7 @@ def crash(stand, accepted, case):
     else:
         stand.verify(accepted + [event], accepted, unsent=[event])
         outcome = "duplicate"
-    recover(stand, case, accepted, event, claim=entry, outcome=outcome)
+    recover(stand, case, accepted, event, start=start, claim=entry, outcome=outcome)
 
 
 def protected(stand):
@@ -314,19 +337,25 @@ def protected(stand):
     event = ("a", "lost_ack", 5)
     with stand.attempt(event, "A") as (worker, _, _):
         stand.complete(worker, "applied", lose_reply=True)
+    start = time.monotonic()
     stand.settled()
     # The broker processed XACK. Only a new producer submission can repeat this operation.
-    recover(stand, "lost_ack", accepted, event)
+    recover(stand, "lost_ack", accepted, event, start=start)
 
     event = ("a", "outbox", 6)
     stand.deliver(event)
     stand.forward(drop_receipt=True)
+    start = time.monotonic()
     stand.verify(accepted + [event], accepted + [event], unsent=[event])
-    recover(stand, "outbox", accepted, event)
-    return accepted
+    (sender, receiver), pending = recover(stand, "outbox", accepted, event, start=start)
+    return accepted, dict(accepted=len(accepted), sender_effects=sender.total(),
+                          receiver_effects=receiver.total(), pending=pending, conflicts_per_side=1)
 
 
 def controls(stand, accepted):
+    def counts(event, *args, **kwargs):
+        return [rows[event] for rows in stand.verify(*args, **kwargs)]
+
     stand.deadline = time.monotonic() + 120
     split = ("a", "split", 7)
     stand.deliver(split)
@@ -334,7 +363,7 @@ def controls(stand, accepted):
     stand.deliver(split, database="other")
     stand.forward("duplicate", database="other")
     known = accepted + [split]
-    stand.verify(known, known, split=[split])
+    divided = counts(split, known, known, split=[split])
 
     expired = ("a", "expiry", 8)
     stand.deliver(expired)
@@ -345,12 +374,12 @@ def controls(stand, accepted):
     stand.deliver(expired)
     stand.forward("duplicate", drop_receipt=True)
     twice = known + [expired]
-    stand.verify(twice, known, unsent=[expired], split=[split])
-    expire(stand.receiver, expired)
+    first = counts(expired, twice, known, unsent=[expired], split=[split])
+    expire(stand.receiver, expired, receiver=True)
     stand.forward()
-    stand.verify(twice, twice, split=[split])
+    both = counts(expired, twice, twice, split=[split])
     stand.settled()
-    return dict(split=[2, 1], sender_key_removed=[2, 1], both_keys_removed=[2, 2])
+    return dict(split=divided, sender_key_removed=first, both_keys_removed=both)
 
 
 def exercise(postgres, redis_image):
@@ -368,16 +397,14 @@ def exercise(postgres, redis_image):
             setup(conn, receiver=True)
         with client(broker) as stream:
             stand = Stand(broker, stream, sender, receiver)
-            accepted = protected(stand)
+            accepted, observed = protected(stand)
             counts = dict(stand.counts)
             require(counts == dict(published=10, deliveries=13, handler_starts=13,
                                    ack_replies=9, lost_ack_replies=1, relay_attempts=8),
                     f"unexpected protected counts {counts}")
             negative = controls(stand, accepted)
             return stand.spans, dict(postgres=version, redis=stream.info("server")["redis_version"],
-                                    protected=dict(**counts, accepted=len(accepted),
-                                                   sender_effects=len(accepted), receiver_effects=len(accepted),
-                                                   pending=0, conflicts_per_side=1),
+                                    protected=dict(**counts, **observed),
                                     recovery_seconds=stand.recovery, controls=negative,
                                     including_controls=dict(stand.counts))
 
