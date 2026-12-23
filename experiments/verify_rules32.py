@@ -68,7 +68,7 @@ def check_exit(client, case, decision):
                 and "control_dependency_id" not in proof and proof.get("reason"),
                 f"incorrect unsupported exit {proof}")
         record["reason"] = proof["reason"]
-    return record
+    return record, proof.get("control_dependency_id")
 
 
 def run(binary, qs, public, *, search=False):
@@ -89,9 +89,9 @@ def run(binary, qs, public, *, search=False):
                 for case in group:
                     try:
                         _, decision = check_case(client, case, 2, outline)
-                        record = check_exit(client, case, decision)
+                        record, proof_id = check_exit(client, case, decision)
                         if search:
-                            record["search"] = check_search(client, case, decision, record)
+                            record["search"] = check_search(client, case, decision, record, proof_id)
                         records.append(dict(project=project, **record))
                     except Exception as error:
                         raise ValueError(f"{case.key}: {error}") from error
@@ -105,7 +105,7 @@ def run(binary, qs, public, *, search=False):
                 gaps=Counter(r["reason"] for r in records if "reason" in r), records=records)
 
 
-def check_search(client, case, decision, exit_record):
+def check_search(client, case, decision, exit_record, proof_id):
     from verify_search33 import ask
     # Address control. Only the closed questions measure unaided discovery.
     prompt = f"{case.symbol} {case.guards[0][0]}"
@@ -121,7 +121,7 @@ def check_search(client, case, decision, exit_record):
         require(rank == 1 and result["status_basis"] == "ordered_rule", "wrong decision selected")
         proof = result["control"]
         if exit_record["status"] == "ok":
-            require(proof["status"] == "ok" and proof.get("control_dependency_id")
+            require(proof["status"] == "ok" and proof_id and proof.get("control_dependency_id") == proof_id
                     and check_guard(case.guards[0][0], proof) == exit_record["branches"],
                     "lost control dependency")
         else:

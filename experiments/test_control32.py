@@ -1,6 +1,8 @@
 """Negative controls for the stage 12 measurements."""
 import unittest
 from copy import deepcopy
+from types import SimpleNamespace
+from unittest.mock import patch
 
 from verify_control32 import check_grid, grid, polarities
 import verify_rules32 as checks
@@ -17,6 +19,18 @@ class ExitProof(unittest.TestCase):
         for previous in [[], [dict(text="id == 2", value=True)], [dict(text="id == 1", value=False)]]:
             with self.subTest(previous=previous), self.assertRaises(ValueError):
                 checks.check_guard("id==1 && ready", dict(self.data, required_before=previous))
+
+    def test_search_must_prove_the_same_exit_as_build_flow(self):
+        case = SimpleNamespace(symbol="Load", guards=[("id == 1 && ready",)], key=("Q.cs", 4, "Load"))
+        decision = dict(branches=[], tail={}, sha256="hash", gaps=[])
+        item = dict(decision, file="Q.cs", declaration=4, **{"from": case.symbol})
+        answer = dict(candidates=[item], status="supported", status_basis="ordered_rule",
+                      control=dict(self.data, status="ok", control_dependency_id="exit-a"))
+        record = dict(status="ok", branches=[False, True])
+        with patch("verify_search33.ask", return_value=(answer, 1)):
+            checks.check_search(None, case, decision, record, "exit-a")
+            with self.assertRaisesRegex(ValueError, "lost control dependency"):
+                checks.check_search(None, case, decision, record, "exit-b")
 
     def test_swapping_polarity_fails(self):
         for branch in self.data["branches"]:
