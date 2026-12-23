@@ -1,0 +1,10 @@
+question,file,first,last,condition,consequence
+Когда WatchdogLoop получает GiveUp и какой предел срабатывает?,SelfBuild/WatchdogPolicy.cs,28,35,consecutiveCrashes >= maxConsecutiveCrashes,WatchdogAction.GiveUp
+WatchdogLoop RestartNewVersion — нужны ли и exitCode и restartMarker?,SelfBuild/WatchdogPolicy.cs,28,30,exitCode == RestartRequest.ExitCode && restartMarker,WatchdogAction.RestartNewVersion
+Когда CleanupStale у AgentDraftStore сразу возвращает ноль?,Chat/AgentDraftStore.cs,179,181,_store.IsClosed,0
+Что вернёт MessageTokenWeights.Compute при пустом списке messages?,Compaction/MessageTokenWeights.cs,18,20,messages.Count == 0,null
+Как CheckRevision реагирует на изменение card.Revision?,Board/ProjectDecisions.cs,78,79,card.Revision != revision,throw InvalidOperationException
+Что делает FlushPending если нет PendingShelves?,Runtime/ShelfManager.cs,105,107,session.PendingShelves.Count == 0,false
+Как AgentSupervisor.RestoreSessions поступает без хранилища?,Runtime/AgentSupervisor.cs,2421,2423,_store is null,0
+Когда OutputFor возвращает roleLimit без ограничения сервера?,Slots/ModelProfiles.cs,81,81,MaxTokens is null && ContextLimit is null,roleLimit
+Как TaskDependencies.Validate отсекает цикл через исходную карточку?,Board/TaskDependencies.cs,18,19,id == task,throw InvalidOperationException

@@ -1,0 +1,159 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="referrer" content="no-referrer">
+  <title>CodeWaymark</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="./style.css">
+  <script src="./context.js" defer></script>
+  <script src="./app.js" defer></script>
+</head>
+<body>
+  <header>
+    <div class="brand">
+      <svg viewBox="0 0 32 32" width="32" height="32" aria-hidden="true">
+        <path d="M5 10 16 4 27 10V22L16 28 5 22Z M5 10 16 16 27 10 M16 16V28" stroke="#9fadff" stroke-width="2.5" fill="none"/>
+        <g fill="#e1e6ff"><circle cx="5" cy="10" r="3.5"/><circle cx="27" cy="10" r="3.5"/><circle cx="16" cy="28" r="3.5"/></g>
+        <circle cx="16" cy="16" r="4" fill="#6ef0cd"/>
+      </svg>
+      <span>CodeWaymark</span>
+    </div>
+    <div class="project">
+      <a id="original-project" hidden href="./" title="Вернуться к исходному проекту" aria-label="Вернуться к исходному проекту" data-icon="back"></a>
+      <i data-icon="folder"></i>
+      <div class="project-name"><span id="project">Загрузка…</span><code id="snapshot-revision" hidden></code></div>
+    </div>
+    <div id="status" role="status">Подключение</div>
+    <button id="refresh" title="Обновить результат" aria-label="Обновить результат" data-icon="refresh"></button>
+    <button id="import-repository" title="Импорт репозитория" aria-label="Импорт репозитория" aria-haspopup="dialog"><i data-icon="download"></i><span>Импорт</span></button>
+    <button id="settings" aria-label="Настройки проекта" disabled><i data-icon="settings"></i><span>Настройки</span></button>
+  </header>
+  <nav aria-label="Инструменты">
+    <h2>Инструменты</h2>
+    <div id="tools"></div>
+    <div class="version"><i data-icon="terminal"></i><span id="version"></span></div>
+  </nav>
+  <main>
+    <div class="bar">
+      <div>
+        <h1 id="title">Архитектура</h1>
+        <div id="summary" aria-live="polite"></div>
+      </div>
+      <div class="switch" id="views" aria-label="Представление">
+        <button data-view="diagram" aria-pressed="true"><i data-icon="graph"></i>Граф</button>
+        <button data-view="list"><i data-icon="list"></i>Записи</button>
+        <button data-view="raw">JSON</button>
+      </div>
+    </div>
+    <div id="notice" role="alert" hidden></div>
+    <div id="toolbar" hidden>
+      <label id="searchbar"><i data-icon="search"></i><input id="search" type="search" aria-label="Поиск по результату" placeholder="Поиск по результату"></label>
+      <select id="audit-filter" aria-label="Подтверждение среди загруженных шагов" hidden></select>
+      <button id="all-paths" hidden>Все загруженные пути</button>
+      <button id="operations" hidden aria-pressed="false" title="Показать отдельными узлами возвраты, ошибки и операции. В свёрнутом виде они доступны в деталях метода.">Операции</button>
+      <button id="more" hidden>Загрузить ещё</button>
+    </div>
+    <div id="content">
+      <div id="blank" role="status">Индексируем проект…</div>
+      <section id="guide" hidden aria-labelledby="guide-title">
+        <h2>Контекст кода</h2>
+        <h3 id="guide-title">С чего начать</h3>
+        <p>Выберите режим в параметрах и выполните запрос. Для знакомства откройте пример из текущего проекта.</p>
+        <div id="examples"></div>
+      </section>
+      <div id="diagram" hidden>
+        <svg id="map" aria-label="Направленный граф">
+          <defs>
+            <marker id="arrow" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto" markerUnits="userSpaceOnUse"><path d="M0 0 8 4 0 8Z" fill="#6784cd"/></marker>
+            <marker id="hypothesis" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto" markerUnits="userSpaceOnUse"><path d="M0 0 8 4 0 8Z" fill="#bd7931"/></marker>
+          </defs>
+          <g id="world"></g>
+        </svg>
+        <div id="graph-tools">
+          <label for="layout">Раскладка</label>
+          <select id="layout" title="Раскладка графа">
+            <option value="layers">Слева направо</option>
+            <option value="vertical">Сверху вниз</option>
+            <option value="radial">Радиальная</option>
+          </select>
+          <div id="legend"><span>Связь</span><span>Гипотеза</span></div>
+          <div class="buttons" id="zoom">
+            <button data-icon="minus" id="minus" title="Уменьшить" aria-label="Уменьшить"></button>
+            <button id="scale" title="Масштаб 100%" aria-label="Масштаб 100%"></button>
+            <button data-icon="plus" id="plus" title="Увеличить" aria-label="Увеличить"></button>
+            <button data-icon="fit" id="fit" title="Показать весь граф" aria-label="Показать весь граф"></button>
+          </div>
+        </div>
+      </div>
+      <div id="list" hidden></div>
+      <pre id="text" hidden tabindex="0" aria-label="Код и документация"></pre>
+      <pre id="raw" hidden></pre>
+    </div>
+    <footer><span id="page"></span><span id="elapsed"></span></footer>
+  </main>
+  <aside>
+    <div id="panels" class="switch">
+      <button id="params" aria-pressed="true"><i data-icon="sliders"></i>Параметры</button>
+      <button id="inspect" disabled><i data-icon="info"></i>Детали</button>
+    </div>
+    <form id="request">
+      <div id="fields"></div>
+      <div class="submit"><button class="primary" id="run" disabled><i data-icon="play"></i>Выполнить запрос</button></div>
+    </form>
+    <section id="details" aria-label="Детали результата" hidden></section>
+  </aside>
+  <dialog id="repository" aria-labelledby="import-heading">
+    <div class="row"><h1 id="import-heading">Импорт репозитория</h1><button id="import-close" data-icon="close" aria-label="Закрыть"></button></div>
+    <form id="import-form" autocomplete="off">
+      <p>CodeWaymark скачает все файлы выбранной ревизии в отдельную папку, сверит их с деревом Git и построит индекс.</p>
+      <fieldset id="import-fields">
+        <label>
+          <span>HTTPS-адрес публичного репозитория</span>
+          <input id="repository-url" type="url" required autofocus spellcheck="false" placeholder="https://github.com/dtolnay/semver" aria-describedby="repository-hosts">
+        </label>
+        <p id="repository-hosts">GitHub, GitLab или Bitbucket. Без паролей и токенов.</p>
+        <label>
+          <span>Ветка, тег или полный SHA</span>
+          <input id="repository-revision" spellcheck="false" placeholder="По умолчанию — основная ветка">
+        </label>
+      </fieldset>
+      <p id="import-error" role="alert"></p>
+      <p id="import-status" role="status"></p>
+      <progress id="import-progress" aria-label="Импорт репозитория" hidden></progress>
+      <button id="import-submit" class="primary"><i data-icon="download"></i><span>Загрузить снимок</span></button>
+      <button id="import-cancel" class="action" type="button" hidden>Отменить загрузку</button>
+    </form>
+    <section id="import-result" hidden>
+      <h3 id="import-summary" tabindex="-1"></h3>
+      <code id="import-url"></code>
+      <dl class="import-location">
+        <dt>SHA</dt><dd><code id="import-sha"></code></dd>
+        <dt>Папка</dt><dd><code id="import-path"></code></dd>
+      </dl>
+      <dl id="import-counts">
+        <div><dt>В дереве Git</dt><dd id="import-tree"></dd></div>
+        <div><dt>Выгружено</dt><dd id="import-downloaded"></dd></div>
+        <div><dt>В индексе</dt><dd id="import-indexed"></dd></div>
+        <div><dt>Разобрано</dt><dd id="import-parsed"></dd></div>
+      </dl>
+      <h2 id="skip-heading">Причины пропусков</h2>
+      <dl id="import-skipped"></dl>
+      <div class="row">
+        <button id="import-back"><i data-icon="back"></i>К форме</button>
+        <a id="open-snapshot" class="primary">Открыть снимок</a>
+      </div>
+    </section>
+  </dialog>
+  <dialog id="preferences" aria-labelledby="preference-heading">
+    <form id="config">
+      <div class="row"><h1 id="preference-heading">Настройки проекта</h1><button type="button" id="close" data-icon="close" aria-label="Закрыть"></button></div>
+      <p id="root"></p>
+      <div id="defaults"></div>
+      <p id="config-error" role="alert"></p>
+      <button class="primary">Сохранить настройки</button>
+    </form>
+  </dialog>
+</body>
+</html>

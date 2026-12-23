@@ -1,0 +1,11 @@
+repository,revision,question,file,first,last,condition,consequence
+dtolnay/semver,9e60e4c214ce1d6df47e0db031eb5bf9453789d4,Когда matches_exact отклонит версию при сравнении major?,src/eval.rs,43,44,ver.major != cmp.major,false
+dtolnay/semver,9e60e4c214ce1d6df47e0db031eb5bf9453789d4,What does matches_tilde return if the major versions differ?,src/eval.rs,115,116,ver.major != cmp.major,false
+dtolnay/semver,9e60e4c214ce1d6df47e0db031eb5bf9453789d4,Что вернёт matches_greater при разных major?,src/eval.rs,63,64,ver.major != cmp.major,ver.major > cmp.major
+dtolnay/semver,9e60e4c214ce1d6df47e0db031eb5bf9453789d4,What is the base case of digits for a single decimal digit?,src/display.rs,157,158,val < 10,1
+dtolnay/semver,9e60e4c214ce1d6df47e0db031eb5bf9453789d4,Когда matches_req прекращает перебор comparators с отказом?,src/eval.rs,5,6,"!matches_impl(cmp, ver)",false
+Humanizr/Humanizer,d64c128aa261eeaf5af964964ff3b90df13667ad,Что сделает EnglishArticle.AppendArticlePrefix с пустым массивом items?,src/Humanizer/ArticlePrefixSort.cs,15,17,items.Length == 0,throw ArgumentOutOfRangeException
+Humanizr/Humanizer,d64c128aa261eeaf5af964964ff3b90df13667ad,What does ByteRate.CompareTo return for a null other?,src/Humanizer/Bytes/ByteRate.cs,135,136,other is null,1
+Humanizr/Humanizer,d64c128aa261eeaf5af964964ff3b90df13667ad,Когда ByteSize.Equals вернёт false для value равного null?,src/Humanizer/Bytes/ByteSize.cs,1206,1208,value == null,false
+Humanizr/Humanizer,d64c128aa261eeaf5af964964ff3b90df13667ad,When does ByteSizeExtensions.HumanizeComposite reject precision?,src/Humanizer/Bytes/ByteSizeExtensions.cs,512,514,precision < 1,throw ArgumentOutOfRangeException
+Humanizr/Humanizer,d64c128aa261eeaf5af964964ff3b90df13667ad,Что возвращает DateTimeHumanizeAlgorithms.PrecisionHumanize для совпадающих DateOnly?,src/Humanizer/DateTimeHumanizeStrategy/DateTimeHumanizeAlgorithms.cs,25,27,input == comparisonBase,DateOnlyHumanizeToday(culture)

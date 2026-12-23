@@ -1,0 +1,61 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Security.Cryptography;
+
+namespace __PROJECT__;
+
+internal static class Program
+{
+    private static readonly Queue<Message> Inbox = new Queue<Message>();
+    private static readonly Guid QueueId = Guid.NewGuid();
+
+    private static void Post(Message message)
+    {
+        Inbox.Enqueue(message);
+        Console.WriteLine($"send {QueueId:N} {message.Id:N}");
+    }
+
+    private static bool Read()
+    {
+        Message message = Inbox.Dequeue();
+        Console.WriteLine($"receive {QueueId:N} {message.Id:N}");
+        return Check(message.N);
+    }
+
+    private static bool Check(int n)
+    {
+        if (n <= 0)
+            return false;
+        return true;
+    }
+
+    public static int Main(string[] args)
+    {
+        int n = int.Parse(args[0]);
+        Post(new Message(Guid.NewGuid(), n));
+        bool result = Read();
+        if (result != (n == 1) || Inbox.Count != 0)
+            return 1;
+        var module = typeof(Program).Module;
+        var hash = SHA256.HashData(File.ReadAllBytes(module.FullyQualifiedName));
+        string source = SourceHash(Path.ChangeExtension(module.FullyQualifiedName, "pdb"));
+        Console.WriteLine($"pass {Environment.ProcessId} {module.ModuleVersionId} {Convert.ToHexStringLower(hash)} {source}");
+        return 0;
+    }
+
+    private static string SourceHash(string pdb)
+    {
+        using var provider = System.Reflection.Metadata.MetadataReaderProvider.FromPortablePdbStream(File.OpenRead(pdb));
+        var metadata = provider.GetMetadataReader();
+        foreach (var handle in metadata.Documents)
+        {
+            var document = metadata.GetDocument(handle);
+            if (metadata.GetString(document.Name) == Path.GetFullPath("Program.cs"))
+                return Convert.ToHexStringLower(metadata.GetBlobBytes(document.Hash));
+        }
+        throw new InvalidDataException();
+    }
+}
+
+internal sealed record Message(Guid Id, int N);

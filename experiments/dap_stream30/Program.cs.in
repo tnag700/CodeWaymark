@@ -1,0 +1,80 @@
+using System;
+using System.IO;
+using System.Net.Sockets;
+using System.Security.Cryptography;
+using System.Text;
+using System.Text.RegularExpressions;
+
+namespace Stream;
+
+internal static class Program
+{
+    private static StreamInbox Inbox;
+
+    private static void Post(Message message)
+    {
+        Inbox.Enqueue(message);
+    }
+
+    private static void ReadA()
+    {
+        Message message = Inbox.Dequeue();
+    }
+
+    private static void ReadB()
+    {
+        Message message = Inbox.Dequeue();
+    }
+
+    public static void Main(string[] args)
+    {
+        using var socket = new TcpClient { ReceiveTimeout = 140000, SendTimeout = 5000, NoDelay = true };
+        socket.Connect("127.0.0.1", int.Parse(args[1]));
+        Inbox = new StreamInbox(socket.GetStream(), args[2], args[3], args[4], args[5]);
+        switch (args[0])
+        {
+            case "Post":
+                for (int i = 0; i < 6; i++)
+                {
+                    Inbox.WaitForTurn();
+                    Post(new Message(Guid.NewGuid().ToString("N")));
+                }
+                break;
+            case "ReadA":
+                for (int i = 0; i < 3; i++)
+                {
+                    Inbox.WaitForTurn();
+                    ReadA();
+                }
+                break;
+            case "ReadB":
+                for (int i = 0; i < 3; i++)
+                {
+                    Inbox.WaitForTurn();
+                    ReadB();
+                }
+                break;
+            default:
+                throw new ArgumentException();
+        }
+        var module = typeof(Program).Module;
+        var hash = SHA256.HashData(File.ReadAllBytes(module.FullyQualifiedName));
+        string source = SourceHash(Path.ChangeExtension(module.FullyQualifiedName, "pdb"));
+        Console.WriteLine($"pass {Environment.ProcessId} {module.ModuleVersionId} {Convert.ToHexStringLower(hash)} {source}");
+    }
+
+    private static string SourceHash(string pdb)
+    {
+        using var provider = System.Reflection.Metadata.MetadataReaderProvider.FromPortablePdbStream(File.OpenRead(pdb));
+        var metadata = provider.GetMetadataReader();
+        foreach (var handle in metadata.Documents)
+        {
+            var document = metadata.GetDocument(handle);
+            if (metadata.GetString(document.Name) == Path.GetFullPath("Program.cs"))
+                return Convert.ToHexStringLower(metadata.GetBlobBytes(document.Hash));
+        }
+        throw new InvalidDataException();
+    }
+}
+
+internal sealed record Message(string Id);

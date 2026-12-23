@@ -1,0 +1,22 @@
+# The driver pauses on each append, after taking the application's own snapshot.
+def exercise(app, messages):
+    samples = []
+    first = receipt(app, messages[0], app.exchange(messages[0]))
+    samples.append(first)
+    second = receipt(app, messages[1], app.exchange(messages[1]))
+    samples.append(second)
+    uncertain = receipt(app, messages[2], app.probe(messages[2]))
+    samples.append(uncertain)
+    fourth = receipt(app, messages[3], app.exchange(messages[3]))
+    samples.append(fourth)
+    fifth = receipt(app, messages[4], app.exchange(messages[4]))
+    samples.append(fifth)
+    return samples
+
+
+def receipt(app, message, result):
+    if result not in (message, "timeout", "unavailable"):
+        raise RuntimeError("Unexpected broker reply")
+    return dict(messageId=message, receivedId=result if result == message else None,
+                outcome="ack" if result == message else result, node=app.node,
+                generation=app.generation, failures=app.failures, lateProbe=app.late_probe)

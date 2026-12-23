@@ -1,0 +1,11 @@
+[package]
+name = "codewaymark-storage-experiment"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[dependencies]
+heed = { version = "0.22", default-features = false }
+redb = "3"
+rusqlite = { version = "0.44", features = ["bundled"] }
+tempfile = "3"

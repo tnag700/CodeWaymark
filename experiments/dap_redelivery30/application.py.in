@@ -1,0 +1,29 @@
+import json
+import sqlite3
+from contextlib import closing
+from pathlib import Path
+
+
+def exercise(delivery):
+    applied, effects = apply_once("effects.sqlite", delivery.message)
+    sample = dict(node=delivery.node, messageId=delivery.message, recordId=delivery.record, redelivered=delivery.redelivered,
+                  applied=applied, effects=effects, acknowledged=False)
+    receipt = Path("receipt.json")
+    receipt.write_text(json.dumps(sample), encoding="utf-8")
+    delivery.ack()
+    sample["acknowledged"] = True
+    receipt.write_text(json.dumps(sample), encoding="utf-8")
+    receipt.unlink()
+
+
+def apply_once(database, message):
+    with closing(sqlite3.connect(database)) as db, db:
+        db.execute("BEGIN IMMEDIATE")
+        db.execute("CREATE TABLE IF NOT EXISTS processed(message TEXT NOT NULL PRIMARY KEY)")
+        db.execute("CREATE TABLE IF NOT EXISTS counter(id INTEGER PRIMARY KEY, effects INTEGER NOT NULL)")
+        db.execute("INSERT INTO counter VALUES(1, 0) ON CONFLICT(id) DO NOTHING")
+        added = db.execute("INSERT INTO processed VALUES(?) ON CONFLICT(message) DO NOTHING", (message,))
+        if added.rowcount:
+            db.execute("UPDATE counter SET effects = effects + 1 WHERE id = 1")
+        effects, = db.execute("SELECT effects FROM counter WHERE id = 1").fetchone()
+        return added.rowcount == 1, effects

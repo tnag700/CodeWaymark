@@ -1,0 +1,44 @@
+// Synchronous local adapter. The Python side owns the broker client and the fault schedule.
+internal sealed class StreamInbox(NetworkStream stream, string broker, string queue, string group, string consumer)
+{
+    public void WaitForTurn()
+    {
+        Write($"ready {broker} {consumer}");
+        if (Read() != "go")
+            throw new InvalidDataException();
+    }
+
+    public void Enqueue(Message message)
+    {
+        Write($"send {message.Id}");
+        string entry = Read();
+        Console.WriteLine($"send {broker} {queue} {group} {message.Id} {entry}");
+    }
+
+    public Message Dequeue()
+    {
+        Write("receive");
+        string[] fields = Read().Split(' ');
+        if (fields.Length != 3 || fields[2] != "ack")
+            throw new InvalidDataException();
+        Console.WriteLine($"receive {broker} {queue} {group} {fields[0]} {fields[1]} {consumer} ack");
+        return new Message(fields[0]);
+    }
+
+    private void Write(string line) => stream.Write(Encoding.ASCII.GetBytes(line + "\n"));
+
+    private string Read()
+    {
+        Span<byte> line = stackalloc byte[80];
+        for (int i = 0; i < line.Length; i++)
+        {
+            int b = stream.ReadByte();
+            if (b == '\n')
+                return Encoding.ASCII.GetString(line[..i]);
+            if (b is < 32 or > 126)
+                throw new InvalidDataException();
+            line[i] = (byte)b;
+        }
+        throw new InvalidDataException();
+    }
+}

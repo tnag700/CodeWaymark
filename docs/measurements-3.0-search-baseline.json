@@ -1,0 +1,378 @@
+{
+  "revision": "353fe5e05aed6de38e40de64dcb12f48c5192761",
+  "revisions": {
+    "werkzeug": "6389612fd1ee1bd93579eed5026e8fd471d04abd",
+    "requests": "b25c87d7cb8d6a18a37fa12442b5f883f9e41741",
+    "click": "fd183b2ced1cb5857784fe7fb22f4982f671f098"
+  },
+  "csv_sha256": "dba77c6ecd28e7cea9474f4dbd53e1b093139af46efae96123b41b07db3c44b1",
+  "cold_ms": {
+    "click": 248.81,
+    "requests": 184.1,
+    "werkzeug": 874.87
+  },
+  "legacy": [
+    {
+      "id": "Q13",
+      "group": "named",
+      "ms": 3.78,
+      "rank": null
+    },
+    {
+      "id": "Q14",
+      "group": "named",
+      "ms": 4.36,
+      "rank": null
+    },
+    {
+      "id": "Q15",
+      "group": "named",
+      "ms": 5.14,
+      "rank": null
+    },
+    {
+      "id": "Q16",
+      "group": "named",
+      "ms": 6.16,
+      "rank": 1
+    },
+    {
+      "id": "Q17",
+      "group": "named",
+      "ms": 4.83,
+      "rank": 1
+    },
+    {
+      "id": "Q18",
+      "group": "named",
+      "ms": 7.8,
+      "rank": 1
+    },
+    {
+      "id": "Q19",
+      "group": "named",
+      "ms": 4.46,
+      "rank": null
+    },
+    {
+      "id": "Q20",
+      "group": "named",
+      "ms": 5.65,
+      "rank": null
+    },
+    {
+      "id": "Q32",
+      "group": "symptom",
+      "ms": 4.86,
+      "rank": null
+    },
+    {
+      "id": "Q33",
+      "group": "symptom",
+      "ms": 4.17,
+      "rank": null
+    },
+    {
+      "id": "Q34",
+      "group": "symptom",
+      "ms": 4.84,
+      "rank": null
+    },
+    {
+      "id": "Q35",
+      "group": "symptom",
+      "ms": 3.77,
+      "rank": null
+    },
+    {
+      "id": "Q36",
+      "group": "symptom",
+      "ms": 4.32,
+      "rank": null
+    },
+    {
+      "id": "Q37",
+      "group": "symptom",
+      "ms": 3.7,
+      "rank": null
+    },
+    {
+      "id": "Q38",
+      "group": "symptom",
+      "ms": 4.87,
+      "rank": null
+    },
+    {
+      "id": "Q39",
+      "group": "symptom",
+      "ms": 3.76,
+      "rank": null
+    },
+    {
+      "id": "Q40",
+      "group": "symptom",
+      "ms": 4.64,
+      "rank": null
+    },
+    {
+      "id": "Q60",
+      "group": "cross",
+      "ms": 6.46,
+      "rank": null
+    },
+    {
+      "id": "Q09",
+      "group": "named",
+      "ms": 7.48,
+      "rank": null
+    },
+    {
+      "id": "Q10",
+      "group": "named",
+      "ms": 5.38,
+      "rank": null
+    },
+    {
+      "id": "Q11",
+      "group": "named",
+      "ms": 4.38,
+      "rank": null
+    },
+    {
+      "id": "Q12",
+      "group": "named",
+      "ms": 5.61,
+      "rank": null
+    },
+    {
+      "id": "Q29",
+      "group": "symptom",
+      "ms": 5.43,
+      "rank": null
+    },
+    {
+      "id": "Q30",
+      "group": "symptom",
+      "ms": 3.44,
+      "rank": null
+    },
+    {
+      "id": "Q31",
+      "group": "symptom",
+      "ms": 4.61,
+      "rank": null
+    },
+    {
+      "id": "Q55",
+      "group": "cross",
+      "ms": 4.72,
+      "rank": null
+    },
+    {
+      "id": "Q56",
+      "group": "cross",
+      "ms": 5.17,
+      "rank": null
+    },
+    {
+      "id": "Q57",
+      "group": "cross",
+      "ms": 5.76,
+      "rank": null
+    },
+    {
+      "id": "Q58",
+      "group": "cross",
+      "ms": 4.82,
+      "rank": null
+    },
+    {
+      "id": "Q59",
+      "group": "cross",
+      "ms": 5.13,
+      "rank": null
+    },
+    {
+      "id": "Q01",
+      "group": "named",
+      "ms": 8.6,
+      "rank": null
+    },
+    {
+      "id": "Q02",
+      "group": "named",
+      "ms": 5.89,
+      "rank": null
+    },
+    {
+      "id": "Q03",
+      "group": "named",
+      "ms": 5.34,
+      "rank": null
+    },
+    {
+      "id": "Q04",
+      "group": "named",
+      "ms": 3.71,
+      "rank": null
+    },
+    {
+      "id": "Q05",
+      "group": "named",
+      "ms": 5.46,
+      "rank": null
+    },
+    {
+      "id": "Q06",
+      "group": "named",
+      "ms": 7.1,
+      "rank": null
+    },
+    {
+      "id": "Q07",
+      "group": "named",
+      "ms": 5.14,
+      "rank": null
+    },
+    {
+      "id": "Q08",
+      "group": "named",
+      "ms": 2.82,
+      "rank": null
+    },
+    {
+      "id": "Q21",
+      "group": "symptom",
+      "ms": 2.73,
+      "rank": null
+    },
+    {
+      "id": "Q22",
+      "group": "symptom",
+      "ms": 4.97,
+      "rank": null
+    },
+    {
+      "id": "Q23",
+      "group": "symptom",
+      "ms": 6.85,
+      "rank": null
+    },
+    {
+      "id": "Q24",
+      "group": "symptom",
+      "ms": 4.95,
+      "rank": null
+    },
+    {
+      "id": "Q25",
+      "group": "symptom",
+      "ms": 4.32,
+      "rank": null
+    },
+    {
+      "id": "Q26",
+      "group": "symptom",
+      "ms": 5.53,
+      "rank": null
+    },
+    {
+      "id": "Q27",
+      "group": "symptom",
+      "ms": 6.74,
+      "rank": null
+    },
+    {
+      "id": "Q28",
+      "group": "symptom",
+      "ms": 5.15,
+      "rank": null
+    },
+    {
+      "id": "Q41",
+      "group": "cross",
+      "ms": 5.29,
+      "rank": 1
+    },
+    {
+      "id": "Q42",
+      "group": "cross",
+      "ms": 5.33,
+      "rank": null
+    },
+    {
+      "id": "Q43",
+      "group": "cross",
+      "ms": 5.18,
+      "rank": null
+    },
+    {
+      "id": "Q44",
+      "group": "cross",
+      "ms": 3.35,
+      "rank": null
+    },
+    {
+      "id": "Q45",
+      "group": "cross",
+      "ms": 5.81,
+      "rank": null
+    },
+    {
+      "id": "Q46",
+      "group": "cross",
+      "ms": 5.41,
+      "rank": null
+    },
+    {
+      "id": "Q47",
+      "group": "cross",
+      "ms": 5.56,
+      "rank": null
+    },
+    {
+      "id": "Q48",
+      "group": "cross",
+      "ms": 6.27,
+      "rank": null
+    },
+    {
+      "id": "Q49",
+      "group": "cross",
+      "ms": 5.55,
+      "rank": null
+    },
+    {
+      "id": "Q50",
+      "group": "cross",
+      "ms": 5.23,
+      "rank": null
+    },
+    {
+      "id": "Q51",
+      "group": "cross",
+      "ms": 6.88,
+      "rank": null
+    },
+    {
+      "id": "Q52",
+      "group": "cross",
+      "ms": 6.08,
+      "rank": null
+    },
+    {
+      "id": "Q53",
+      "group": "cross",
+      "ms": 5.2,
+      "rank": null
+    },
+    {
+      "id": "Q54",
+      "group": "cross",
+      "ms": 6.22,
+      "rank": null
+    }
+  ],
+  "legacy_first": 4,
+  "binary_sha256": "1a907d2d0ff6ac4ec6a3ec2e3ec5a7d3a7f03aae989ce5fd62b8c5c6941f799a"
+}

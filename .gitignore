@@ -1,0 +1,14 @@
+/target/
+/bin/
+/node_modules/
+/.codegraph/
+/.codewaymark/
+/.graphwatch/
+/.superpowers/
+/.env
+/.env.*
+__pycache__/
+*.py[cod]
+/experiments/storage/target/
+.pytest_cache/
+.venv/

@@ -1,0 +1,98 @@
+project,file,line,symbol,condition1,action1,expression1,condition2,action2,expression2,tail,tail_expression,scenario_alpha10
+qs,src/Shoggoth.Core/Board/ProjectDecisions.cs,76,Shoggoth.Core.Board::KanbanService::CheckRevision,card.Revision != revision,throw,InvalidOperationException,,,,unknown,,gap
+qs,src/Shoggoth.Core/Chat/AgentDraftStore.cs,177,Shoggoth.Core.Chat::AgentDraftStore::CleanupStale,_store.IsClosed,return,0,,,,unknown,,gap
+qs,src/Shoggoth.Core/Compaction/MessageTokenWeights.cs,16,Shoggoth.Core.Compaction::MessageTokenWeights::Compute,messages.Count == 0,return,null,,,,unknown,,gap
+qs,src/Shoggoth.Core/Roslyn/LocationFormatter.cs,125,Shoggoth.Core.Roslyn::LocationFormatter::Doc,node is null,return,null,,,,unknown,,gap
+qs,src/Shoggoth.Core/Roslyn/RoslynService.cs,316,Shoggoth.Core.Roslyn::RoslynService::SourcesChangedSince,_solution is null,return,true,,,,unknown,,gap
+qs,src/Shoggoth.Core/Runtime/AgentCompactionCoordinator.cs,188,Shoggoth.Core.Runtime::AgentCompactionCoordinator::ResolveContextWindowAsync,endpoint is null,return,0,,,,unknown,,gap
+qs,src/Shoggoth.Core/Runtime/AgentInbox.cs,163,Shoggoth.Core.Runtime::AgentInbox::IsFirstMessage,session.Inbox.Count > 0,return,false,,,,unknown,,gap
+qs,src/Shoggoth.Core/Runtime/AgentSupervisor.cs,2419,Shoggoth.Core.Runtime::AgentSupervisor::RestoreSessions,_store is null,return,0,,,,unknown,,gap
+qs,src/Shoggoth.Core/Runtime/ShelfManager.cs,103,Shoggoth.Core.Runtime::ShelfManager::FlushPending,session.PendingShelves.Count == 0,return,false,,,,unknown,,gap
+qs,src/Shoggoth.Core/SelfBuild/WatchdogPolicy.cs,22,Shoggoth.Core.SelfBuild::WatchdogPolicy::Decide,exitCode == RestartRequest.ExitCode && restartMarker,return,WatchdogAction.RestartNewVersion,consecutiveCrashes >= maxConsecutiveCrashes,return,WatchdogAction.GiveUp,return,WatchdogAction.RestartSameVersion,equal
+qs,src/Shoggoth.Core/Slots/ModelProfiles.cs,79,Shoggoth.Core.Slots::ModelProfile::OutputFor,MaxTokens is null && ContextLimit is null,return,roleLimit,,,,unknown,,gap
+qs,src/Shoggoth.Core/Specifications/SpecificationService.cs,87,Shoggoth.Core.Specifications::SpecificationService::Current,Error != null,throw,InvalidOperationException,,,,unknown,,gap
+qs,src/Shoggoth.Core/Todo/TodoService.cs,250,Shoggoth.Core.Todo::TodoService::Sanitize,list is null,return,null,,,,unknown,,gap
+qs,src/Shoggoth.Core/Tools/Files/EditFileTool.cs,195,Shoggoth.Core.Tools.Files::EditFileTool::CountOccurrences,value.Length == 0,return,0,,,,unknown,,gap
+qs,src/Shoggoth.Core/Tools/Files/ProjectFiles.cs,85,Shoggoth.Core.Tools.Files::ProjectFiles::Matches,patternSegments.Length == 0,return,true,,,,unknown,,gap
+qs,src/Shoggoth.Core/Tools/Git/GitTools.cs,65,Shoggoth.Core.Tools.Git::GitStatusTool::ExecuteAsync,context.WorkDir is null,return,GitToolFormat.NoWorkDir,,,,unknown,,gap
+qs,src/Shoggoth.Core/Tools/Git/GitTools.cs,93,Shoggoth.Core.Tools.Git::GitDiffTool::ExecuteAsync,context.WorkDir is null,return,GitToolFormat.NoWorkDir,,,,unknown,,gap
+qs,src/Shoggoth.Core/Tools/Git/GitTools.cs,123,Shoggoth.Core.Tools.Git::GitLogTool::ExecuteAsync,context.WorkDir is null,return,GitToolFormat.NoWorkDir,,,,unknown,,gap
+qs,src/Shoggoth.Core/Tools/Git/GitTools.cs,153,Shoggoth.Core.Tools.Git::GitCommitTool::ExecuteAsync,context.WorkDir is null,return,GitToolFormat.NoWorkDir,,,,unknown,,gap
+qs,src/Shoggoth.Core/Tools/ToolArguments.cs,126,Shoggoth.Core.Tools::ToolArguments::ParseBool,value.ValueKind == JsonValueKind.True,return,true,value.ValueKind == JsonValueKind.False,return,false,unknown,,gap
+qs,src/Shoggoth.Host/Components/Pages/AgentChat.Composer.cs,184,Shoggoth.Host.Components.Pages::AgentChat::TryAddAttachment,session is null,return,false,,,,unknown,,gap
+qs,src/Shoggoth.Host/Components/Pages/AgentChat.razor.cs,151,Shoggoth.Host.Components.Pages::AgentChat::ChatChainServer,session is null,return,null,,,,unknown,,gap
+qs,src/Shoggoth.Host/Components/Pages/AgentChat.razor.cs,164,Shoggoth.Host.Components.Pages::AgentChat::OnSamplingOverrideChanged,session is null,return,Task.CompletedTask,,,,unknown,,gap
+qs,src/Shoggoth.Host/wwwroot/workspace.js,1417,ensureTransientLayer,transientSvg && transientSvg.isConnected,return,transientSvg,,,,unknown,,gap
+qs,src/Shoggoth.Host/wwwroot/workspace.js,2392,ensureDustSprite,dustSprite && dustSpriteColor === color,return,dustSprite,,,,unknown,,gap
+qs,src/Shoggoth.Host/wwwroot/workspace.js,2417,ensureBubbleSprite,bubbleSprite && bubbleSpriteColor === color,return,bubbleSprite,,,,unknown,,gap
+qs,src/Shoggoth.Infrastructure/Llm/OpenAiLlmClient.cs,278,Shoggoth.Infrastructure.Llm::OpenAiLlmClient::ProbeContextTokensAsync,_gateway,return,null,,,,unknown,,gap
+qs,src/Shoggoth.Infrastructure/Llm/OpenAiLlmClient.cs,543,Shoggoth.Infrastructure.Llm::OpenAiLlmClient::TryBuildDataUrl,_attachmentResolver is null,return,null,,,,unknown,,gap
+qs,src/Shoggoth.Infrastructure/Storage/JsonSpecificationStore.cs,80,Shoggoth.Infrastructure.Storage::JsonSpecificationStore::Prepared::Commit,lease == null,throw,ObjectDisposedException,,,,unknown,,gap
+semver,src/eval.rs,42,matches_exact,ver.major != cmp.major,return,false,,,,unknown,,gap
+semver,src/eval.rs,62,matches_greater,ver.major != cmp.major,return,ver.major > cmp.major,,,,unknown,,gap
+semver,src/eval.rs,88,matches_less,ver.major != cmp.major,return,ver.major < cmp.major,,,,unknown,,gap
+semver,src/eval.rs,114,matches_tilde,ver.major != cmp.major,return,false,,,,unknown,,gap
+semver,src/eval.rs,134,matches_caret,ver.major != cmp.major,return,false,,,,unknown,,gap
+Humanizer,src/Humanizer.SourceGenerators/Common/CanonicalLocaleAuthoring.cs,281,Humanizer.SourceGenerators::HumanizerSourceGenerator::CanonicalLocaleAuthoring::NormalizeMinuteWordsSequence,sequence.Items.Length > 60,throw,InvalidOperationException,,,,unknown,,gap
+Humanizer,src/Humanizer.SourceGenerators/Common/GenerationHelpers.cs,403,Humanizer.SourceGenerators::HumanizerSourceGenerator::CreateTargetTypedConstructorExpression,element.ValueKind != JsonValueKind.Object,throw,InvalidOperationException,,,,unknown,,gap
+Humanizer,src/Humanizer.SourceGenerators/Common/GenerationHelpers.cs,416,Humanizer.SourceGenerators::HumanizerSourceGenerator::CreateTypedConstructorArrayExpression,arrayElement.ValueKind != JsonValueKind.Array,throw,InvalidOperationException,,,,unknown,,gap
+Humanizer,src/Humanizer.SourceGenerators/Common/GenerationHelpers.cs,507,Humanizer.SourceGenerators::HumanizerSourceGenerator::CreateStringNumberFrozenDictionaryExpression,objectElement.ValueKind != JsonValueKind.Object,throw,InvalidOperationException,,,,unknown,,gap
+Humanizer,src/Humanizer.SourceGenerators/Common/GenerationHelpers.cs,543,Humanizer.SourceGenerators::HumanizerSourceGenerator::CreateCharStringFrozenDictionaryExpression,objectElement.ValueKind != JsonValueKind.Object,throw,InvalidOperationException,,,,unknown,,gap
+Humanizer,src/Humanizer.SourceGenerators/Common/GenerationHelpers.cs,615,Humanizer.SourceGenerators::HumanizerSourceGenerator::CreateStringStringFrozenDictionaryExpression,objectElement.ValueKind != JsonValueKind.Object,throw,InvalidOperationException,,,,unknown,,gap
+Humanizer,src/Humanizer.SourceGenerators/Common/GenerationHelpers.cs,648,Humanizer.SourceGenerators::HumanizerSourceGenerator::CreateHarmonyOrdinalScaleArrayExpression,arrayElement.ValueKind != JsonValueKind.Array,throw,InvalidOperationException,,,,unknown,,gap
+Humanizer,src/Humanizer.SourceGenerators/Common/GenerationHelpers.cs,742,Humanizer.SourceGenerators::HumanizerSourceGenerator::CreateContractedOneScaleArrayExpression,arrayElement.ValueKind != JsonValueKind.Array,throw,InvalidOperationException,,,,unknown,,gap
+Humanizer,src/Humanizer.SourceGenerators/Common/GenerationHelpers.cs,812,Humanizer.SourceGenerators::HumanizerSourceGenerator::CreateConjunctionalScaleArrayExpression,arrayElement.ValueKind != JsonValueKind.Array,throw,InvalidOperationException,,,,unknown,,gap
+Humanizer,src/Humanizer.SourceGenerators/Common/GenerationHelpers.cs,1439,Humanizer.SourceGenerators::HumanizerSourceGenerator::CreateLongFrozenSetExpression,arrayElement.ValueKind != JsonValueKind.Array,throw,InvalidOperationException,,,,unknown,,gap
+Humanizer,src/Humanizer.SourceGenerators/Common/LocaleYamlCatalog.cs,892,Humanizer.SourceGenerators::HumanizerSourceGenerator::LocaleCatalogInput::MergeFeatureValue,localValue is null,return,inheritedValue,inheritedValue is null,return,localValue,unknown,,gap
+Humanizer,src/Humanizer.SourceGenerators/Common/LocaleYamlCatalog.cs,1677,Humanizer.SourceGenerators::HumanizerSourceGenerator::SimpleYamlParser::Unquote,value.Length < 2,return,value,,,,unknown,,gap
+Humanizer,src/Humanizer.SourceGenerators/Generators/ProfileCatalogs/InflectionCatalogParsing.cs,809,Humanizer.SourceGenerators::HumanizerSourceGenerator::InflectionCatalogInput::GetOptionalBoolean,mapping is null,return,defaultValue,,,,unknown,,gap
+Humanizer,src/Humanizer.SourceGenerators/Generators/ProfileCatalogs/InflectionCatalogParsing.cs,839,Humanizer.SourceGenerators::HumanizerSourceGenerator::InflectionCatalogInput::GetScalar,mapping is null,return,null,,,,unknown,,gap
+Humanizer,src/Humanizer.SourceGenerators/Generators/ProfileCatalogs/InflectionCatalogParsing.cs,898,Humanizer.SourceGenerators::HumanizerSourceGenerator::InflectionCatalogInput::ParseOwner,file is null,return,null,,,,unknown,,gap
+Humanizer,src/Humanizer.SourceGenerators/Generators/ProfileCatalogs/NumberToWordsEngineContractFactory.cs,440,Humanizer.SourceGenerators::HumanizerSourceGenerator::NumberToWordsEngineContractFactory::CreateEnumValue,member.EnumType is null,throw,InvalidOperationException,,,,unknown,,gap
+Humanizer,src/Humanizer.SourceGenerators/Generators/ProfileCatalogs/NumberToWordsEngineContractFactory.cs,478,Humanizer.SourceGenerators::HumanizerSourceGenerator::NumberToWordsEngineContractFactory::CreateBuilderValue,member.Builder is null,throw,InvalidOperationException,,,,unknown,,gap
+Humanizer,src/Humanizer.SourceGenerators/Generators/ProfileCatalogs/TimeOnlyToClockNotationEngineContractFactory.cs,57,Humanizer.SourceGenerators::HumanizerSourceGenerator::TimeOnlyToClockNotationEngineContractFactory::CreateEnumValue,member.EnumType is null,throw,InvalidOperationException,,,,unknown,,gap
+Humanizer,src/Humanizer/ArticlePrefixSort.cs,13,Humanizer::EnglishArticle::AppendArticlePrefix,items.Length == 0,throw,ArgumentOutOfRangeException,,,,unknown,,gap
+Humanizer,src/Humanizer/Bytes/ByteRate.cs,95,Humanizer::ByteRate::ScaleForExplicitUnitSystem,displayInterval == Interval,return,Size,,,,unknown,,gap
+Humanizer,src/Humanizer/Bytes/ByteRate.cs,133,Humanizer::ByteRate::CompareTo,other is null,return,1,,,,unknown,,gap
+Humanizer,src/Humanizer/Bytes/ByteSize.cs,1204,Humanizer::ByteSize::Equals,value == null,return,false,,,,unknown,,gap
+Humanizer,src/Humanizer/Bytes/ByteSize.cs,1230,Humanizer::ByteSize::CompareTo,obj == null,return,1,,,,unknown,,gap
+Humanizer,src/Humanizer/Bytes/ByteSizeExtensions.cs,505,Humanizer::ByteSizeExtensions::HumanizeComposite,precision < 1,throw,ArgumentOutOfRangeException,,,,unknown,,gap
+Humanizer,src/Humanizer/Inflections/InflectionBundle.Text.cs,94,Humanizer::InflectionBundle::GetProjection,value.Length == 0,return,CaseProjection.Exact,,,,unknown,,gap
+Humanizer,src/Humanizer/Inflections/InflectionEngine.cs,849,Humanizer::InflectionBundle::ReverseCandidate::Equals,Length != other.Length,return,false,,,,unknown,,gap
+Humanizer,src/Humanizer/Inflections/InflectionEngine.cs,885,Humanizer::InflectionBundle::ReverseCandidate::Equals,Length != other.Length,return,false,,,,unknown,,gap
+Humanizer,src/Humanizer/Localisation/GrammaticalNumber/CardinalPluralRules.cs,160,Humanizer::CardinalPluralRules::SelectHebrew,value.IntegerDigits == 1 && value.V == 0,return,CardinalPluralCategory.One,value.IntegerDigits == 0 && value.V != 0,return,CardinalPluralCategory.One,unknown,,gap
+Humanizer,src/Humanizer/Localisation/NumberToWords/AppendedGroupNumberToWordsConverter.cs,19,Humanizer::AppendedGroupNumberToWordsConverter::Convert,number == 0,return,profile.ZeroWord,,,,unknown,,gap
+Humanizer,src/Humanizer/Localisation/NumberToWords/AppendedGroupNumberToWordsConverter.cs,197,Humanizer::AppendedGroupNumberToWordsConverter::ConvertToOrdinal,number == 0,return,profile.OrdinalZeroWord,,,,unknown,,gap
+Humanizer,src/Humanizer/Localisation/NumberToWords/BillionStrategyNumberToWordsConverter.cs,230,Humanizer::BillionStrategyNumberToWordsConverter::ApplyGender,gender != GrammaticalGender.Feminine,return,toWords,,,,unknown,,gap
+Humanizer,src/Humanizer/Localisation/NumberToWords/BillionStrategyNumberToWordsConverter.cs,259,Humanizer::BillionStrategyNumberToWordsConverter::ApplyOrdinalGender,gender != GrammaticalGender.Feminine,return,toWords,,,,unknown,,gap
+Humanizer,src/Humanizer/Localisation/NumberToWords/ConstructStateScaleNumberToWordsConverter.cs,23,Humanizer::ConstructStateScaleNumberToWordsConverter::Convert,input == 0,return,profile.ZeroWord,,,,unknown,,gap
+Humanizer,src/Humanizer/Localisation/NumberToWords/ContractedOneScaleNumberToWordsConverter.cs,28,Humanizer::ContractedOneScaleNumberToWordsConverter::Convert,number == 0,return,profile.ZeroWord,,,,unknown,,gap
+Humanizer,src/Humanizer/Localisation/NumberToWords/EastAsianGroupedNumberToWordsConverter.cs,48,Humanizer::EastAsianGroupedNumberToWordsConverter::ConvertPositive,number == 0,return,profile.ZeroWord,,,,unknown,,gap
+Humanizer,src/Humanizer/Localisation/NumberToWords/EastSlavicNumberToWordsConverter.cs,30,Humanizer::EastSlavicNumberToWordsConverter::Convert,input == 0,return,profile.ZeroWord,,,,unknown,,gap
+Humanizer,src/Humanizer/Localisation/NumberToWords/HarmonyOrdinalNumberToWordsConverter.cs,181,Humanizer::HarmonyOrdinalNumberToWordsConverter::AppendHarmonySuffix,suffixes is null,throw,InvalidOperationException,,,,unknown,,gap
+Humanizer,src/Humanizer/Localisation/NumberToWords/HyphenatedOrdinalNumberToWordsConverter.cs,84,Humanizer::HyphenatedOrdinalNumberToWordsConverter::ConvertToOrdinalPositive,number == 0,return,profile.ZeroWord,,,,unknown,,gap
+Humanizer,src/Humanizer/Localisation/NumberToWords/IndianGroupingGenderedNumberToWordsConverter.cs,64,Humanizer::IndianGroupingGenderedNumberToWordsConverter::ConvertCardinal,number == 0,return,profile.ZeroWord,,,,unknown,,gap
+Humanizer,src/Humanizer/Localisation/NumberToWords/IndianGroupingGenderedNumberToWordsConverter.cs,79,Humanizer::IndianGroupingGenderedNumberToWordsConverter::ConvertMagnitude,number == 0,return,profile.ZeroWord,,,,unknown,,gap
+Humanizer,src/Humanizer/Localisation/NumberToWords/IndianScaleFormNumberToWordsConverter.cs,12,Humanizer::IndianScaleFormNumberToWordsConverter::Convert,number == 0,return,profile.ZeroWord,,,,unknown,,gap
+Humanizer,src/Humanizer/Localisation/NumberToWords/IndianScaleFormNumberToWordsConverter.cs,139,Humanizer::IndianScaleFormNumberToWordsProfile::ValidateDenseUnitsMap,value.Length < 100,throw,InvalidOperationException,,,,return,value,gap
+Humanizer,src/Humanizer/Localisation/NumberToWords/LinkedVigesimalNumberToWordsConverter.cs,12,Humanizer::LinkedVigesimalNumberToWordsConverter::Convert,number == 0,return,profile.ZeroWord,,,,unknown,,gap
+Humanizer,src/Humanizer/Localisation/NumberToWords/LinkedVigesimalNumberToWordsConverter.cs,176,Humanizer::LinkedVigesimalNumberToWordsProfile::ValidateWords,value.Length == 0,throw,InvalidOperationException,,,,return,value,gap
+Humanizer,src/Humanizer/Localisation/NumberToWords/LinkingScaleNumberToWordsConverter.cs,12,Humanizer::LinkingScaleNumberToWordsConverter::Convert,number == 0,return,profile.ZeroWord,,,,unknown,,gap
+Humanizer,src/Humanizer/Localisation/NumberToWords/LongScaleStemOrdinalNumberToWordsConverter.cs,169,Humanizer::LongScaleStemOrdinalNumberToWordsConverter::Convert,number == 0,return,profile.ZeroWord,,,,unknown,,gap
+Humanizer,src/Humanizer/Localisation/NumberToWords/LongScaleStemOrdinalNumberToWordsConverter.cs,202,Humanizer::LongScaleStemOrdinalNumberToWordsConverter::ConvertToOrdinal,number == 0,return,profile.ZeroWord,,,,unknown,,gap
+Humanizer,src/Humanizer/Localisation/NumberToWords/PluralizedScaleNumberToWordsConverter.cs,283,Humanizer::PluralizedScaleNumberToWordsConverter::DetectPolishScaleForm,number == 1,return,PluralizedScaleForm.Singular,,,,unknown,,gap
+Humanizer,src/Humanizer/Localisation/NumberToWords/ScaleLeadingCompoundNumberToWordsConverter.cs,16,Humanizer::ScaleLeadingCompoundNumberToWordsConverter::Convert,number == 0,return,profile.ZeroWord,,,,unknown,,gap
+Humanizer,src/Humanizer/Localisation/NumberToWords/ScaleLeadingCompoundNumberToWordsConverter.cs,165,Humanizer::ScaleLeadingCompoundNumberToWordsProfile::ValidateUnitsMap,value.Length < 20,throw,InvalidOperationException,,,,return,value,gap
+Humanizer,src/Humanizer/Localisation/NumberToWords/ScaleLeadingCompoundNumberToWordsConverter.cs,175,Humanizer::ScaleLeadingCompoundNumberToWordsProfile::ValidateTensMap,value.Length < 10,throw,InvalidOperationException,,,,return,value,gap
+Humanizer,src/Humanizer/Localisation/NumberToWords/StemmedScaleNumberToWordsConverter.cs,17,Humanizer::StemmedScaleNumberToWordsConverter::Convert,number == 0,return,profile.ZeroWord,,,,unknown,,gap
+Humanizer,src/Humanizer/Localisation/NumberToWords/StemmedScaleNumberToWordsConverter.cs,151,Humanizer::StemmedScaleNumberToWordsProfile::ValidateWords,value.Length == 0,throw,InvalidOperationException,,,,return,value,gap
+Humanizer,src/Humanizer/Localisation/NumberToWords/TerminalOrdinalScaleNumberToWordsConverter.cs,11,Humanizer::TerminalOrdinalScaleNumberToWordsConverter::Convert,input == 0,return,profile.ZeroWord,,,,unknown,,gap
+Humanizer,src/Humanizer/Localisation/NumberToWords/TerminalOrdinalScaleNumberToWordsConverter.cs,53,Humanizer::TerminalOrdinalScaleNumberToWordsConverter::ConvertToOrdinal,input == 0,return,profile.ZeroWord,,,,unknown,,gap
+Humanizer,src/Humanizer/Localisation/NumberToWords/TriadScaleNumberToWordsConverter.cs,150,Humanizer::TriadScaleNumberToWordsConverter::ConvertScalePart,number == 1,return,scale.Singular,,,,unknown,,gap
+Humanizer,src/Humanizer/Localisation/NumberToWords/UnitLeadingCompoundNumberToWordsConverter.cs,36,Humanizer::UnitLeadingCompoundNumberToWordsConverter::Convert,number == 0,return,profile.ZeroWord,,,,unknown,,gap
+Humanizer,src/Humanizer/Localisation/NumberToWords/UnitLeadingCompoundNumberToWordsConverter.cs,141,Humanizer::UnitLeadingCompoundNumberToWordsConverter::BuildCardinalScalePart,count == 1,return,scale.SingularCardinal,,,,unknown,,gap
+Humanizer,src/Humanizer/Localisation/WordsToNumber/InvertedTensWordsToNumberConverter.cs,328,Humanizer::InvertedTensWordsToNumberConverter::StripLeadingIgnoredTokens,words.IsEmpty,return,words,,,,unknown,,gap
+Humanizer,src/Humanizer/Localisation/WordsToNumber/TokenMapWordsToNumberConverter.cs,964,Humanizer::TokenMapWordsToNumberConverter::ShouldMultiplyToken,rules.UseHundredMultiplier && tokenValue == 100,return,true,,,,unknown,,gap
+Humanizer,src/Humanizer/Localisation/WordsToNumber/TokenMapWordsToNumberConverter.cs,983,Humanizer::TokenMapWordsToNumberConverter::ApplyMultiplierToken,current == 0,return,tokenValue,,,,unknown,,gap
+Humanizer,src/Humanizer/NumberToWordsExtension.cs,126,Humanizer::NumberToWordsExtension::TryGetNativeFirstOrdinalWord,culture is null,return,null,,,,unknown,,gap
+Humanizer,src/Humanizer/TimeSpanHumanizeExtensions.cs,856,Humanizer::TimeSpanHumanizeExtensions::GetSpecialCaseDaysAsInteger,maximumTimeUnit == TimeUnit.Day,return,timespan.Days,,,,unknown,,gap

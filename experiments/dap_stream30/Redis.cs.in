@@ -1,0 +1,70 @@
+// Only the three fixed RESP2 commands and printable, bounded identifiers in this fixture.
+internal sealed class StreamInbox(NetworkStream stream, string broker, string queue, string group, string consumer)
+{
+    public void WaitForTurn() { }
+
+    public void Enqueue(Message message)
+    {
+        Send("XADD", queue, "*", "message", message.Id);
+        string entry = Entry();
+        Console.WriteLine($"send {broker} {queue} {group} {message.Id} {entry}");
+    }
+
+    public Message Dequeue()
+    {
+        Send("XREADGROUP", "GROUP", group, consumer, "COUNT", "1", "BLOCK", "20000", "STREAMS", queue, ">");
+        if (Line() != "*1" || Line() != "*2" || Bulk() != queue || Line() != "*1" || Line() != "*2")
+            throw new InvalidDataException();
+        string entry = Entry();
+        if (Line() != "*2" || Bulk() != "message")
+            throw new InvalidDataException();
+        string id = Bulk();
+        if (!Regex.IsMatch(id, "^[0-9a-f]{32}$"))
+            throw new InvalidDataException();
+        Send("XACK", queue, group, entry);
+        if (Line() != ":1")
+            throw new InvalidDataException();
+        Console.WriteLine($"receive {broker} {queue} {group} {id} {entry} {consumer} ack");
+        return new Message(id);
+    }
+
+    private void Send(params string[] args)
+    {
+        var request = new StringBuilder($"*{args.Length}\r\n");
+        foreach (string arg in args)
+            request.Append($"${arg.Length}\r\n{arg}\r\n");
+        stream.Write(Encoding.ASCII.GetBytes(request.ToString()));
+    }
+
+    private string Entry()
+    {
+        string entry = Bulk();
+        if (!Regex.IsMatch(entry, "^[0-9]{1,20}-[0-9]{1,20}$"))
+            throw new InvalidDataException();
+        return entry;
+    }
+
+    private string Bulk()
+    {
+        string length = Line();
+        string value = Line();
+        if (length != $"${value.Length}")
+            throw new InvalidDataException();
+        return value;
+    }
+
+    private string Line()
+    {
+        Span<byte> bytes = stackalloc byte[64];
+        for (int i = 0; i < bytes.Length; i++)
+        {
+            int current = stream.ReadByte();
+            if (current == '\r' && stream.ReadByte() == '\n')
+                return Encoding.ASCII.GetString(bytes[..i]);
+            if (current is < 32 or > 126)
+                throw new InvalidDataException();
+            bytes[i] = (byte)current;
+        }
+        throw new InvalidDataException();
+    }
+}
