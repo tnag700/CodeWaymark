@@ -1,4 +1,4 @@
-//! Control dependence on a single iteration or a method without loops.
+//! Control dependence within a method or a single iteration.
 //! Only normal paths are modeled. Unsupported transfers are explicit gaps.
 use crate::syntax::Offsets;
 use serde::Deserialize;
@@ -81,6 +81,19 @@ impl Block {
             Some("WhenFalse") => Ok(false),
             _ => Err("condition_kind"),
         }
+    }
+
+    fn check_transfers(&self) -> Check<()> {
+        if self.fallthrough.is_none() || self.conditional.is_some() != self.condition.is_some() {
+            return Err("missing_edge");
+        }
+        if self.condition.is_some() {
+            self.polarity()?;
+        }
+        self.operations
+            .iter()
+            .chain(&self.condition)
+            .try_for_each(safe_handler)
     }
 }
 
@@ -273,7 +286,6 @@ enum Paths {
     All,
     None,
     Mixed,
-    Throw,
 }
 
 #[derive(Default)]
@@ -347,7 +359,6 @@ impl Graph<'_> {
         match paths {
             Paths::All => return Ok(None),
             Paths::None => return Err("unreachable"),
-            Paths::Throw => return Err("exception"),
             Paths::Mixed => {}
         }
         let (guard, hits) = unique(proof.guards.into_iter(), "unproved_path")?;
@@ -374,34 +385,30 @@ impl Graph<'_> {
         if Some(id) == self.header || block.kind == "Exit" {
             return Ok(Paths::None);
         }
-        if block.condition.as_ref().is_some_and(|c| c.loop_header) {
-            return Err("nested_loop");
-        }
         if let Some(paths) = proof.paths.get(&id) {
             return Ok(*paths);
+        }
+        if block.condition.as_ref().is_some_and(|c| c.loop_header) {
+            self.exclude_loop(id)?;
+            proof.paths.insert(id, Paths::None);
+            return Ok(Paths::None);
         }
         if !proof.active.insert(id) {
             return Err("unproved_termination");
         }
-        block
-            .operations
-            .iter()
-            .chain(&block.condition)
-            .try_for_each(safe_handler)?;
+        block.check_transfers()?;
         let fallthrough = self.follow(
             block,
             block.fallthrough.as_ref().ok_or("missing_edge")?,
             proof,
         )?;
         let result = if let Some(edge) = &block.conditional {
-            block.polarity()?;
             let conditional = self.follow(block, edge, proof)?;
             match (conditional, fallthrough) {
                 (Paths::All, Paths::None) | (Paths::None, Paths::All) => {
                     proof.guards.push((id, conditional == Paths::All));
                     Paths::Mixed
                 }
-                (Paths::Throw, _) | (_, Paths::Throw) => Paths::Throw,
                 (Paths::Mixed, Paths::None) | (Paths::None, Paths::Mixed) => {
                     proof.preceding.push((id, conditional == Paths::Mixed));
                     Paths::Mixed
@@ -409,8 +416,6 @@ impl Graph<'_> {
                 (a, b) if a == b => a,
                 _ => Paths::Mixed,
             }
-        } else if block.condition.is_some() {
-            return Err("missing_edge");
         } else {
             fallthrough
         };
@@ -420,23 +425,59 @@ impl Graph<'_> {
     }
 
     fn follow(&self, from: &Block, edge: &Edge, proof: &mut Proof) -> Check<Paths> {
+        match Self::successor(from, edge)? {
+            Some(id) => self.paths(id, proof),
+            None => Ok(Paths::None),
+        }
+    }
+
+    // A loop may run forever. It can only prove a miss, never a hit. Walk
+    // every successor until the next iteration or exit, including back edges.
+    fn exclude_loop(&self, first: Id) -> Check<()> {
+        let mut pending = vec![first];
+        let mut seen = BTreeSet::new();
+        while let Some(id) = pending.pop() {
+            if id == self.action {
+                return Err("nested_loop");
+            }
+            if Some(id) == self.header || !seen.insert(id) {
+                continue;
+            }
+            let block = self.block(id)?;
+            match block.kind.as_str() {
+                "Exit" if block.edges().next().is_none() => continue,
+                "Block" => block.check_transfers()?,
+                _ => return Err("invalid_cfg"),
+            }
+            for edge in block.edges() {
+                if let Some(next) = Self::successor(block, edge)? {
+                    pending.push(next);
+                }
+            }
+        }
+        Ok(())
+    }
+
+    fn successor(from: &Block, edge: &Edge) -> Check<Option<Id>> {
         if !edge.finally.is_empty() {
             return Err("finally");
         }
         match edge.kind.as_str() {
-            "Regular" | "Return" => self.paths(edge.to.ok_or("missing_edge")?, proof),
+            "Regular" | "Return" => edge.to.map(Some).ok_or("missing_edge"),
             // Handler and finally regions have already been excluded. A
             // bound throw statement exits the method, unlike an opaque edge.
             "Throw"
                 if edge.to.is_none() && from.operations.iter().any(|op| op.is_action("throw")) =>
             {
-                Ok(Paths::None)
+                Ok(None)
             }
-            "Throw" | "Rethrow" => Ok(Paths::Throw),
             _ => Err("exception"),
         }
     }
 }
+
+#[cfg(test)]
+mod loop_tests;
 
 #[cfg(test)]
 mod tests {

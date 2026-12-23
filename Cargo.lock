@@ -399,7 +399,7 @@ dependencies = [
 
 [[package]]
 name = "codewaymark-mcp"
-version = "3.0.0-alpha.14"
+version = "3.0.0-alpha.16"
 dependencies = [
  "aho-corasick",
  "axum",
