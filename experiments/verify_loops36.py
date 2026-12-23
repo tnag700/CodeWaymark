@@ -1,14 +1,15 @@
 """Verify early exits and loop counterexamples on a fresh stdio MCP server."""
 import argparse
 from contextlib import closing
+import csv
 from hashlib import sha256
 import json
 from pathlib import Path
 
-from catalog30 import Client
+from catalog30 import HERE, Client
 from snapshot30 import temporary_snapshot
 from verify_control32 import control, polarities, query
-from verify_semantics31 import match_rows, read_active, read_pages, require
+from verify_semantics31 import REVISIONS, match_rows, read_active, read_pages, require
 
 
 COUNT = """    static int CountOccurrences(string text, string value) {
@@ -157,6 +158,26 @@ def check(client, symbol, action, guard=None, *, scope="method", inverted=False,
                 control_dependency_id=proof["control_dependency_id"])
 
 
+def check_report(report):
+    """Compare the --search replay with the pinned alpha.16 results, ignoring timing."""
+    require(report["revisions"] == REVISIONS, "different source snapshots")
+    with (HERE / "docs/measurements-loops36.csv").open(encoding="utf-8", newline="") as stream:
+        expected = list(csv.DictReader(stream))
+    actual = report["records"]
+    require(len(actual) == len(expected) == 97, "incomplete rule set")
+    # verify_rules32 emits the frozen cases in project and declaration order.
+    for ref, row in zip(expected, actual, strict=True):
+        site = (ref["project"], ref["symbol"], int(ref["exit_line"]), ref["action"])
+        require(site == (row["project"], row["symbol"], row["line"], row["action"]), f"wrong exit {site}")
+        reason = ref["alpha16"]
+        status = "ok" if reason == "ok" else "semantic_gap"
+        require(row["status"] == status and row.get("reason", "ok") == reason,
+                f"changed control dependency {site}")
+        search = row["search"]
+        require(search["rank"] == int(ref["deep_rank"]) and search["status"] == ref["deep_status"],
+                f"changed deep search result {site}")
+
+
 def run(binary):
     with temporary_snapshot("cw-loops36-") as work:
         root = Path(work)
@@ -186,7 +207,11 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("binary", type=Path)
     parser.add_argument("--output", type=Path)
+    parser.add_argument("--rules-report", type=Path, help="Compare a verify_rules32.py --search report with alpha.16")
     args = parser.parse_args()
+    if args.rules_report:
+        check_report(json.loads(args.rules_report.read_bytes()))
+        print("97 pinned exit and search results match alpha.16")
     report = run(args.binary.resolve(strict=True))
     for row in report:
         print(row["symbol"], row["status"], row.get("branches", row.get("reason")))
